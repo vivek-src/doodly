@@ -109,11 +109,11 @@ body {
   transform: translate(2px, 2px);
 }
 
-/* Footer credit tag */
-.credit-tag {
+/* Footer credit */
+.credit-link {
   transition:
-    translate 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    color 160ms ease-out,
+    text-decoration-color 160ms ease-out;
 }
 
 .credit-arrow {
@@ -121,19 +121,14 @@ body {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .credit-tag:hover {
-    box-shadow: 6px 6px 0 0 var(--ink);
-    translate: -2px -2px;
+  .credit-link:hover {
+    color: var(--primary);
+    text-decoration-color: color-mix(in oklab, var(--primary) 40%, transparent);
   }
 
-  .credit-tag:hover .credit-arrow {
+  .credit-link:hover .credit-arrow {
     transform: translate(2px, -2px);
   }
-}
-
-.credit-tag:active {
-  box-shadow: 2px 2px 0 0 var(--ink);
-  translate: 1px 1px;
 }
 
 /* Entrance and doodle motion */
@@ -247,16 +242,17 @@ body {
 
   .btn-enter,
   .btn-arrow,
-  .credit-tag,
+  .credit-link,
   .credit-arrow {
     transition: none;
   }
 
   .btn-enter:hover,
-  .btn-enter:active,
-  .credit-tag:hover,
-  .credit-tag:active {
+  .btn-enter:active {
     transform: none;
-    translate: none;
+  }
+
+  .credit-link:hover .credit-arrow {
+    transform: none;
   }
 }
