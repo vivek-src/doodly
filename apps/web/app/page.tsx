@@ -1,69 +1,134 @@
-import Image from "next/image";
+import { EnterRoomForm } from "./_components/enter-room-form";
+import { GameBoard } from "./_components/game-board";
+import { Logo } from "./_components/logo";
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <main className="relative min-h-dvh overflow-x-clip">
+      <div aria-hidden="true" className="paper-grid pointer-events-none fixed inset-0 -z-10" />
+
+      <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 py-5 sm:px-8 sm:py-7 lg:px-10">
+        <header className="flex items-center justify-between gap-4">
+          <Logo />
+          <p className="hidden items-center gap-2 rounded-full border-2 border-ink bg-card px-3.5 py-1.5 font-display text-xs font-bold shadow-[3px_3px_0_0_var(--ink)] sm:inline-flex">
+            <span
+              aria-hidden="true"
+              className="grid size-5 place-items-center rounded-full bg-highlight"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+              <svg viewBox="0 0 16 16" className="size-3" fill="none">
+                <path
+                  d="M3.5 8.5 6.5 11.5 12.5 4.5"
+                  stroke="var(--ink)"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+            Just a name to join
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
+        </header>
+
+        <section className="grid flex-1 items-center gap-20 py-12 sm:py-14 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)] lg:gap-12 lg:py-12 xl:gap-16">
+          <div className="relative max-w-xl">
+            <div className="rise" style={{ animationDelay: "40ms" }}>
+              <div className="inline-flex -rotate-2 items-center rounded-sm border-2 border-ink bg-highlight px-3 py-1.5 shadow-[3px_3px_0_0_var(--ink)]">
+                <span className="font-hand text-xl font-semibold leading-none text-ink">
+                  a party game for bad artists
+                </span>
+              </div>
+            </div>
+
+            <h1
+              className="rise mt-5 font-display text-[clamp(2.35rem,6.2vw,3.65rem)] font-extrabold leading-[0.98] tracking-[-0.035em] text-ink"
+              style={{ animationDelay: "100ms" }}
+            >
+              The word is cat.
+              <br />
+              The drawing is a{" "}
+              <span className="relative inline-block whitespace-nowrap">
+                <span
+                  aria-hidden="true"
+                  className="swipe-highlight absolute inset-x-[-3%] bottom-[7%] top-[24%] rounded-sm bg-highlight"
+                />
+                <span className="relative">potato.</span>
+              </span>
+            </h1>
+
+            <p
+              className="rise mt-5 max-w-md text-base leading-relaxed text-ink-soft sm:text-lg"
+              style={{ animationDelay: "180ms" }}
+            >
+              A real-time drawing game for people with big ideas and questionable pen control.
+              Type a name and jump in. Your friends will do the rest.
+            </p>
+
+            <div className="rise mt-7 max-w-[430px]" style={{ animationDelay: "260ms" }}>
+              <EnterRoomForm />
+            </div>
+          </div>
+
+          <div className="relative pb-6 lg:pb-0">
+            <GameBoard />
+          </div>
+        </section>
+
+        <footer className="flex flex-col gap-6 border-t-2 border-dashed border-ink/15 pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-1.5">
+            <p className="font-hand text-2xl leading-none text-ink">Draw. Guess. Argue.</p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft">
+              One canvas · one word · zero talent
+            </p>
+          </div>
+
           <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+            href="https://viveksahu.com"
             target="_blank"
             rel="noopener noreferrer"
+            className="credit-tag flex w-fit -rotate-1 items-center gap-3 rounded-2xl border-2 border-ink bg-card py-2.5 pl-2.5 pr-4 shadow-[4px_4px_0_0_var(--ink)]"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
+            <span
+              aria-hidden="true"
+              className="grid size-11 shrink-0 place-items-center rounded-xl border-2 border-ink bg-accent"
+            >
+              <svg viewBox="0 0 24 24" className="size-6" fill="none">
+                <g stroke="var(--ink)" strokeWidth="2.4" strokeLinecap="round">
+                  <path d="M12 4.5v15" />
+                  <path d="M4.5 12h15" />
+                  <path d="M6.7 6.7l10.6 10.6" />
+                  <path d="M17.3 6.7 6.7 17.3" />
+                </g>
+              </svg>
+            </span>
+            <span className="flex flex-col">
+              <span className="font-mono text-[9px] font-medium uppercase tracking-[0.2em] text-ink-soft">
+                Drawn by
+              </span>
+              <span className="mt-1 font-display text-[1.05rem] font-extrabold leading-none tracking-[-0.01em] text-ink">
+                Vivek Sahu
+              </span>
+              <span className="mt-1.5 inline-flex items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">
+                viveksahu.com
+                <svg
+                  className="credit-arrow size-3"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M3 9 9 3M4 3h5v5"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+            </span>
+            <span className="sr-only"> (opens in a new tab)</span>
           </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+        </footer>
+      </div>
+    </main>
   );
 }

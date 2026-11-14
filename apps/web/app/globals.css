@@ -1,26 +1,262 @@
+/* Doodly landing page. Mood: playful. Palette: mint-ice paper #ECF4EF, pine ink #102A23, teal #0D7A6F, tangerine #FF7A2F, butter highlighter #FFE066. Contrast: ink/paper 13.6, ink-soft/paper 5.2, white/teal 5.2, ink/tangerine 5.9, ink/butter 11.7. Type: Bricolage Grotesque (display), Caveat (hand notes), Geist (body). */
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --paper: #ecf4ef;
+  --paper-deep: #dbeae2;
+  --ink: #102a23;
+  --ink-soft: #4f6b61;
+  --card: #fbfefc;
+  --primary: #0d7a6f;
+  --primary-deep: #0b5a53;
+  --on-primary: #ffffff;
+  --accent: #ff7a2f;
+  --highlight: #ffe066;
+  --line: #cfe0d8;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+  --color-primary-deep: var(--primary-deep);
+  --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --color-highlight: var(--highlight);
+  --color-line: var(--line);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-bricolage);
+  --font-hand: var(--font-caveat);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background-color: var(--paper);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+::selection {
+  background-color: var(--highlight);
+  color: var(--ink);
+}
+
+:where(a, button, input):focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.paper-grid {
+  background-image: radial-gradient(circle at 1px 1px, rgba(16, 42, 35, 0.16) 1px, transparent 0);
+  background-size: 24px 24px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.55) 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.55) 55%, transparent 100%);
+}
+
+.canvas-grid {
+  background-image: radial-gradient(circle at 1px 1px, rgba(16, 42, 35, 0.14) 1px, transparent 0);
+  background-size: 18px 18px;
+}
+
+.tape {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 64px;
+  height: 18px;
+  transform: translateX(-50%) rotate(-3deg);
+  background-color: rgba(251, 254, 252, 0.72);
+  border-left: 1px dashed rgba(16, 42, 35, 0.18);
+  border-right: 1px dashed rgba(16, 42, 35, 0.18);
+}
+
+/* Primary button */
+.btn-enter {
+  box-shadow: 5px 5px 0 0 var(--ink);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease-out;
+}
+
+.btn-arrow {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-enter:hover {
+    background-color: var(--primary-deep);
+    box-shadow: 7px 7px 0 0 var(--ink);
+    transform: translate(-2px, -2px);
+  }
+
+  .btn-enter:hover .btn-arrow {
+    transform: translateX(3px);
+  }
+}
+
+.btn-enter:active {
+  box-shadow: 2px 2px 0 0 var(--ink);
+  transform: translate(2px, 2px);
+}
+
+/* Footer credit tag */
+.credit-tag {
+  transition:
+    translate 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.credit-arrow {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .credit-tag:hover {
+    box-shadow: 6px 6px 0 0 var(--ink);
+    translate: -2px -2px;
+  }
+
+  .credit-tag:hover .credit-arrow {
+    transform: translate(2px, -2px);
+  }
+}
+
+.credit-tag:active {
+  box-shadow: 2px 2px 0 0 var(--ink);
+  translate: 1px 1px;
+}
+
+/* Entrance and doodle motion */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes draw-line {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.68;
+  }
+}
+
+@keyframes swipe-in {
+  from {
+    transform: scaleX(0) rotate(-1deg);
+  }
+  to {
+    transform: scaleX(1) rotate(-1deg);
+  }
+}
+
+.rise {
+  animation: rise-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.swipe-highlight {
+  transform-origin: left center;
+  animation: swipe-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 500ms both;
+}
+
+.doodle-fill {
+  opacity: 0;
+  animation: fade-in 600ms ease-out 250ms both;
+}
+
+.doodle-path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-line 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 300ms);
+}
+
+.doodle-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pop-in 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: var(--d, 1200ms);
+}
+
+.check-path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-line 480ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .swipe-highlight,
+  .doodle-fill,
+  .doodle-path,
+  .doodle-pop,
+  .check-path {
+    animation: none !important;
+  }
+
+  .swipe-highlight {
+    transform: rotate(-1deg);
+  }
+
+  .doodle-fill {
+    opacity: 0.68;
+  }
+
+  .doodle-path,
+  .check-path {
+    stroke-dashoffset: 0;
+  }
+
+  .doodle-pop {
+    opacity: 1;
+    transform: none;
+  }
+
+  .btn-enter,
+  .btn-arrow,
+  .credit-tag,
+  .credit-arrow {
+    transition: none;
+  }
+
+  .btn-enter:hover,
+  .btn-enter:active,
+  .credit-tag:hover,
+  .credit-tag:active {
+    transform: none;
+    translate: none;
+  }
 }
