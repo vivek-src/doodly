@@ -1,0 +1,68 @@
+# Dependencies (keep package-lock.json committed)
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js, TypeScript & build outputs
+.next/
+out/
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# Prisma generated client (if emitted to a custom folder; keep prisma/migrations/ tracked)
+packages/db/src/generated/
+packages/db/prisma/generated/
+
+# Environment variables & local secrets
+.env
+.env.*
+!.env.example
+
+# Keys, certificates & Kubernetes secrets
+*.pem
+*.key
+*.crt
+secret*.yaml
+secret*.yml
+!secret.example.yaml
+!secret.example.yml
+
+# Local Docker volume bind-mounts (if used)
+.data/
+postgres-data/
+redis-data/
+
+# Testing & coverage
+coverage/
+.nyc_output/
+
+# Logs & runtime artifacts
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.pid
+*.pid.lock
+
+# Misc / deployment caches
+.vercel/
+.cache/
+tmp/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+#agent files
+agent.md
+plan.md

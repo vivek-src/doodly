@@ -1,0 +1,14 @@
+{
+  "name": "doodly",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=@skribbl/web",
+    "dev:ws": "npm run dev --workspace=@skribbl/ws-server",
+    "db:generate": "npm run generate --workspace=@skribbl/db",
+    "db:migrate": "npm run migrate --workspace=@skribbl/db"
+  }
+}
