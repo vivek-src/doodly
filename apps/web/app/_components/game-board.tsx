@@ -48,7 +48,7 @@ export function GameBoard() {
   return (
     <figure
       role="img"
-      aria-label="A Doodly round in progress: Squiggle draws a potato with cat ears while Chad guesses, is that a potato? A sticky note insists, it's a cat. Probably."
+      aria-label="A Doodly round in progress: Bob Ross draws a potato with cat ears while Squint guesses, is that a potato? A sticky note insists, it's a cat. Probably."
       className="rise relative mx-auto w-full max-w-[540px]"
       style={{ animationDelay: "160ms" }}
     >
@@ -68,11 +68,11 @@ export function GameBoard() {
         {/* Guess bubble */}
         <div className="absolute -left-10 top-[38%] z-20 hidden -rotate-3 items-start gap-2.5 rounded-2xl border-2 border-ink bg-card px-3.5 py-2.5 shadow-[4px_4px_0_0_var(--ink)] sm:flex lg:-left-14">
           <span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-accent font-display text-xs font-extrabold text-ink">
-            C
+            S
           </span>
           <div>
             <p className="font-display text-[10px] font-bold uppercase tracking-[0.14em] text-ink-soft">
-              Chad
+              Squint
             </p>
             <p className="font-display text-sm font-bold leading-tight">is that a potato?</p>
           </div>
@@ -98,7 +98,7 @@ export function GameBoard() {
                   <p className="font-mono text-[9px] font-medium uppercase tracking-[0.18em] text-ink-soft">
                     Room 7K2P
                   </p>
-                  <p className="font-display text-xs font-extrabold sm:text-sm">Squiggle is drawing</p>
+                  <p className="font-display text-xs font-extrabold sm:text-sm">Bob Ross is drawing</p>
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
@@ -301,9 +301,9 @@ export function GameBoard() {
             {/* Players */}
             <div className="mt-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <PlayerChip initial="S" name="Squiggle" tone="highlight" drawing />
-                <PlayerChip initial="C" name="Chad" tone="accent" />
-                <PlayerChip initial="B" name="Blotch" tone="primary" />
+                <PlayerChip initial="B" name="Bob Ross" tone="highlight" drawing />
+                <PlayerChip initial="S" name="Squint" tone="accent" />
+                <PlayerChip initial="M" name="Muse" tone="primary" />
               </div>
               <span className="hidden font-hand text-lg leading-none text-ink-soft sm:block">
                 3 doodlers

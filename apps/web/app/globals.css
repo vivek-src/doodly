@@ -109,6 +109,28 @@ body {
   transform: translate(2px, 2px);
 }
 
+/* Secondary button */
+.btn-secondary {
+  box-shadow: 3px 3px 0 0 var(--ink);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-secondary:hover {
+    background-color: var(--paper-deep);
+    box-shadow: 5px 5px 0 0 var(--ink);
+    transform: translate(-2px, -2px);
+  }
+}
+
+.btn-secondary:active {
+  box-shadow: 1px 1px 0 0 var(--ink);
+  transform: translate(2px, 2px);
+}
+
 /* Footer credit */
 .credit-link {
   transition:
@@ -242,13 +264,16 @@ body {
 
   .btn-enter,
   .btn-arrow,
+  .btn-secondary,
   .credit-link,
   .credit-arrow {
     transition: none;
   }
 
   .btn-enter:hover,
-  .btn-enter:active {
+  .btn-enter:active,
+  .btn-secondary:hover,
+  .btn-secondary:active {
     transform: none;
   }
 
