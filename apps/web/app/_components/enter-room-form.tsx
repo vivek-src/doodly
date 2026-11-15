@@ -97,12 +97,33 @@ export function EnterRoomForm() {
       return;
     }
 
+    let didCopy = false;
+
     try {
       await navigator.clipboard.writeText(createdRoom);
+      didCopy = true;
+    } catch {
+      // Fall back to a temporary field when the Clipboard API is blocked.
+      const field = document.createElement("textarea");
+      field.value = createdRoom;
+      field.setAttribute("readonly", "");
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+
+      try {
+        didCopy = document.execCommand("copy");
+      } catch {
+        didCopy = false;
+      }
+
+      field.remove();
+    }
+
+    if (didCopy) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Clipboard can be blocked; the code stays visible to copy by hand.
     }
   }
 

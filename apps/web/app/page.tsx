@@ -29,7 +29,7 @@ export default function Home() {
           </p>
         </header>
 
-        <section className="grid flex-1 items-center gap-20 py-12 sm:py-14 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)] lg:gap-12 lg:py-12 xl:gap-16">
+        <section className="grid flex-1 items-center gap-20 py-12 sm:py-14 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)] lg:gap-12 lg:py-8 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] xl:gap-14">
           <div className="relative max-w-xl">
             <div className="rise" style={{ animationDelay: "40ms" }}>
               <div className="inline-flex -rotate-2 items-center rounded-sm border-2 border-ink bg-highlight px-3 py-1.5 shadow-[3px_3px_0_0_var(--ink)]">
@@ -40,7 +40,7 @@ export default function Home() {
             </div>
 
             <h1
-              className="rise mt-5 font-display text-[clamp(2.35rem,6.2vw,3.65rem)] font-extrabold leading-[0.98] tracking-[-0.035em] text-ink"
+              className="rise mt-4 font-display text-[clamp(2.35rem,6.2vw,3.65rem)] font-extrabold leading-[0.98] tracking-[-0.035em] text-ink"
               style={{ animationDelay: "100ms" }}
             >
               The word is cat.
@@ -56,19 +56,19 @@ export default function Home() {
             </h1>
 
             <p
-              className="rise mt-5 max-w-md text-base leading-relaxed text-ink-soft sm:text-lg"
+              className="rise mt-4 max-w-md text-base leading-relaxed text-ink-soft sm:text-lg"
               style={{ animationDelay: "180ms" }}
             >
               A real-time drawing game for people with big ideas and questionable pen control.
               Type a name and jump in. Your friends will do the rest.
             </p>
 
-            <div className="rise mt-7 max-w-[430px]" style={{ animationDelay: "260ms" }}>
+            <div className="rise mt-6 max-w-md" style={{ animationDelay: "260ms" }}>
               <EnterRoomForm />
             </div>
           </div>
 
-          <div className="relative pb-6 lg:pb-0">
+          <div className="relative pb-6 lg:pb-0 lg:pt-12">
             <GameBoard />
           </div>
         </section>

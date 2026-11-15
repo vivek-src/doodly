@@ -29,7 +29,7 @@ function PlayerChip({
       >
         {initial}
       </span>
-      <span className="hidden font-display text-xs font-bold sm:inline">{name}</span>
+      <span className="hidden whitespace-nowrap font-display text-xs font-bold sm:inline">{name}</span>
       {drawing ? (
         <svg className="hidden size-3.5 sm:block" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
@@ -49,7 +49,7 @@ export function GameBoard() {
     <figure
       role="img"
       aria-label="A Doodly round in progress: Bob Ross draws a potato with cat ears while Squint guesses, is that a potato? A sticky note insists, it's a cat. Probably."
-      className="rise relative mx-auto w-full max-w-[540px]"
+      className="rise relative mx-auto w-full max-w-[560px]"
       style={{ animationDelay: "160ms" }}
     >
       <div aria-hidden="true">
@@ -66,7 +66,7 @@ export function GameBoard() {
         </div>
 
         {/* Guess bubble */}
-        <div className="absolute -left-10 top-[38%] z-20 hidden -rotate-3 items-start gap-2.5 rounded-2xl border-2 border-ink bg-card px-3.5 py-2.5 shadow-[4px_4px_0_0_var(--ink)] sm:flex lg:-left-14">
+        <div className="absolute -left-4 top-[38%] z-20 hidden -rotate-3 items-start gap-2.5 rounded-2xl border-2 border-ink bg-card px-3.5 py-2.5 shadow-[4px_4px_0_0_var(--ink)] sm:flex sm:-left-6 lg:-left-4 xl:-left-10">
           <span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-accent font-display text-xs font-extrabold text-ink">
             S
           </span>
@@ -305,7 +305,7 @@ export function GameBoard() {
                 <PlayerChip initial="S" name="Squint" tone="accent" />
                 <PlayerChip initial="M" name="Muse" tone="primary" />
               </div>
-              <span className="hidden font-hand text-lg leading-none text-ink-soft sm:block">
+              <span className="hidden whitespace-nowrap font-hand text-lg leading-none text-ink-soft xl:block">
                 3 doodlers
               </span>
             </div>
