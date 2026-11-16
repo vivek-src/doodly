@@ -25,6 +25,12 @@ const SIZES = [
   { name: "Bold", value: 12, dot: 15 },
 ] as const;
 
+const USERS = [
+  { initial: "B", name: "Bob Ross", points: 120, tone: "bg-highlight text-ink" },
+  { initial: "S", name: "Squint", points: 95, tone: "bg-accent text-ink" },
+  { initial: "M", name: "Muse", points: 70, tone: "bg-primary text-on-primary" },
+] as const;
+
 const ERASER_SCALE = 3;
 
 const TOOL_BUTTON =
@@ -103,6 +109,26 @@ function TrashIcon() {
         strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function UsersIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-3.5" fill="none" aria-hidden="true">
+      <circle cx="9" cy="8" r="3.2" stroke="currentColor" strokeWidth="2.2" />
+      <path
+        d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M15.5 5.2a3.1 3.1 0 0 1 0 5.6M17.2 14.6c2 .5 3.2 2 3.6 4.4"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
       />
     </svg>
   );
@@ -399,12 +425,49 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
   const clear = () => engineRef.current?.clear();
 
   return (
-    <main className="relative flex min-h-dvh items-center justify-center overflow-x-clip px-4 py-4 sm:px-6 sm:py-6">
+    <main className="relative flex min-h-dvh flex-col items-center justify-center gap-4 overflow-x-clip px-4 py-4 sm:px-6 sm:py-6 lg:flex-row lg:gap-6">
       <div aria-hidden="true" className="paper-grid pointer-events-none fixed inset-0 -z-10" />
+
+      {/* Left rail: the users card stretches to the drawing window's height on
+          desktop. The column below the list is deliberately open — a future
+          chat panel can stack here (or mirror this rail on the right) without
+          reworking the layout. */}
+      <aside
+        aria-label="Users and points"
+        className="flex w-full max-w-5xl flex-col rounded-3xl border-2 border-ink bg-card p-3 shadow-[6px_6px_0_0_var(--ink)] lg:h-[min(88dvh,760px)] lg:min-h-[480px] lg:w-60 lg:max-w-none lg:shrink-0"
+      >
+        <p className="flex items-center gap-1.5 px-1 pb-2 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-ink-soft">
+          <UsersIcon />
+          Users
+        </p>
+        <ul className="flex flex-row flex-wrap gap-2 lg:flex-col">
+          {USERS.map((user) => (
+            <li
+              key={user.name}
+              className="flex items-center justify-between gap-2 rounded-full border-2 border-ink bg-paper py-1 pl-1 pr-2.5"
+            >
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                  className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink font-display text-xs font-extrabold ${user.tone}`}
+                >
+                  {user.initial}
+                </span>
+                <span className="truncate font-display text-xs font-bold">{user.name}</span>
+              </span>
+              <span className="shrink-0 font-display text-sm font-extrabold tabular-nums">
+                {user.points}
+                <span className="ml-1 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-soft">
+                  pts
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </aside>
 
       <section
         aria-label={`Room ${roomCode} drawing window`}
-        className="flex h-[min(88dvh,760px)] min-h-[480px] w-full max-w-5xl flex-col rounded-[28px] border-2 border-ink bg-card p-3 shadow-[8px_8px_0_0_var(--ink)] sm:p-4"
+        className="flex h-[min(74dvh,760px)] min-h-[480px] w-full max-w-5xl flex-col rounded-[28px] border-2 border-ink bg-card p-3 shadow-[8px_8px_0_0_var(--ink)] sm:p-4 lg:h-[min(88dvh,760px)]"
       >
         <div className="flex items-center justify-between gap-3 px-1 pb-3">
           <div className="flex items-center gap-1.5" aria-hidden="true">
