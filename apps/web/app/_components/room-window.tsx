@@ -430,7 +430,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
 
       <section
         aria-label={`Room ${roomCode} drawing window`}
-        className="flex h-[min(88dvh,760px)] min-h-[480px] w-full max-w-5xl flex-col rounded-[28px] border-2 border-ink bg-card p-3 shadow-[8px_8px_0_0_var(--ink)] sm:p-4"
+        className="flex h-[min(94dvh,760px)] min-h-[480px] w-full max-w-5xl flex-col rounded-[28px] border-2 border-ink bg-card p-3 shadow-[8px_8px_0_0_var(--ink)] sm:p-4 lg:h-[min(88dvh,760px)]"
       >
         <div className="flex items-center justify-between gap-3 px-1 pb-3">
           <div className="flex items-center gap-1.5" aria-hidden="true">
@@ -444,7 +444,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
           <span className="w-[54px]" aria-hidden="true" />
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pb-3">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2.5 pb-3 lg:gap-x-4">
           <div className="flex items-center gap-2" role="group" aria-label="Drawing tool">
             <button
               type="button"
