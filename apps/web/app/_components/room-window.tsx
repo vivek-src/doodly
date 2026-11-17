@@ -425,49 +425,12 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
   const clear = () => engineRef.current?.clear();
 
   return (
-    <main className="relative flex min-h-dvh flex-col items-center justify-center gap-4 overflow-x-clip px-4 py-4 sm:px-6 sm:py-6 lg:flex-row lg:gap-6">
+    <main className="relative flex min-h-dvh items-center justify-center overflow-x-clip px-4 py-4 sm:px-6 sm:py-6">
       <div aria-hidden="true" className="paper-grid pointer-events-none fixed inset-0 -z-10" />
-
-      {/* Left rail: the users card stretches to the drawing window's height on
-          desktop. The column below the list is deliberately open — a future
-          chat panel can stack here (or mirror this rail on the right) without
-          reworking the layout. */}
-      <aside
-        aria-label="Users and points"
-        className="flex w-full max-w-5xl flex-col rounded-3xl border-2 border-ink bg-card p-3 shadow-[6px_6px_0_0_var(--ink)] lg:h-[min(88dvh,760px)] lg:min-h-[480px] lg:w-60 lg:max-w-none lg:shrink-0"
-      >
-        <p className="flex items-center gap-1.5 px-1 pb-2 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-ink-soft">
-          <UsersIcon />
-          Users
-        </p>
-        <ul className="flex flex-row flex-wrap gap-2 lg:flex-col">
-          {USERS.map((user) => (
-            <li
-              key={user.name}
-              className="flex items-center justify-between gap-2 rounded-full border-2 border-ink bg-paper py-1 pl-1 pr-2.5"
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span
-                  className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink font-display text-xs font-extrabold ${user.tone}`}
-                >
-                  {user.initial}
-                </span>
-                <span className="truncate font-display text-xs font-bold">{user.name}</span>
-              </span>
-              <span className="shrink-0 font-display text-sm font-extrabold tabular-nums">
-                {user.points}
-                <span className="ml-1 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-soft">
-                  pts
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </aside>
 
       <section
         aria-label={`Room ${roomCode} drawing window`}
-        className="flex h-[min(74dvh,760px)] min-h-[480px] w-full max-w-5xl flex-col rounded-[28px] border-2 border-ink bg-card p-3 shadow-[8px_8px_0_0_var(--ink)] sm:p-4 lg:h-[min(88dvh,760px)]"
+        className="flex h-[min(88dvh,760px)] min-h-[480px] w-full max-w-5xl flex-col rounded-[28px] border-2 border-ink bg-card p-3 shadow-[8px_8px_0_0_var(--ink)] sm:p-4"
       >
         <div className="flex items-center justify-between gap-3 px-1 pb-3">
           <div className="flex items-center gap-1.5" aria-hidden="true">
@@ -580,15 +543,52 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
           </div>
         </div>
 
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border-2 border-ink bg-white">
-          <div aria-hidden="true" className="canvas-grid pointer-events-none absolute inset-0" />
-          <canvas
-            ref={canvasRef}
-            aria-label="Drawing canvas"
-            className={`relative block h-full w-full touch-none select-none ${
-              tool === "eraser" ? "cursor-cell" : "cursor-crosshair"
-            }`}
-          />
+        {/* Body: users live inside the window on the left; a future chat
+            column can take the right side without reworking the layout. */}
+        <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-4">
+          <aside
+            aria-label="Users and points"
+            className="flex shrink-0 flex-row flex-wrap items-center gap-2 lg:w-44 lg:flex-col lg:items-stretch lg:content-start"
+          >
+            <p className="flex items-center gap-1.5 px-1 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-ink-soft">
+              <UsersIcon />
+              Doodlers
+            </p>
+            <ul className="flex flex-row flex-wrap gap-2 lg:flex-col lg:content-start">
+              {USERS.map((user) => (
+                <li
+                  key={user.name}
+                  className="flex items-center justify-between gap-2 rounded-full border-2 border-ink bg-paper py-1 pl-1 pr-2.5"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink font-display text-xs font-extrabold ${user.tone}`}
+                    >
+                      {user.initial}
+                    </span>
+                    <span className="truncate font-display text-xs font-bold">{user.name}</span>
+                  </span>
+                  <span className="shrink-0 font-display text-sm font-extrabold tabular-nums">
+                    {user.points}
+                    <span className="ml-1 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-soft">
+                      pts
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </aside>
+
+          <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border-2 border-ink bg-white">
+            <div aria-hidden="true" className="canvas-grid pointer-events-none absolute inset-0" />
+            <canvas
+              ref={canvasRef}
+              aria-label="Drawing canvas"
+              className={`relative block h-full w-full touch-none select-none ${
+                tool === "eraser" ? "cursor-cell" : "cursor-crosshair"
+              }`}
+            />
+          </div>
         </div>
       </section>
     </main>
