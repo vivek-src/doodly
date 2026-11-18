@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SiteFooter } from "./site-footer";
+import { SiteHeader } from "./site-header";
 
 type Tool = "pen" | "eraser";
 type Point = { x: number; y: number };
@@ -425,172 +427,178 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
   const clear = () => engineRef.current?.clear();
 
   return (
-    <main className="relative flex min-h-dvh items-center justify-center overflow-x-clip px-4 py-4 sm:px-6 sm:py-6">
+    <main className="relative min-h-dvh overflow-x-clip">
       <div aria-hidden="true" className="paper-grid pointer-events-none fixed inset-0 -z-10" />
 
-      <section
-        aria-label={`Room ${roomCode} drawing window`}
-        className="flex h-[min(94dvh,760px)] min-h-[480px] w-full max-w-5xl flex-col rounded-[28px] border-2 border-ink bg-card p-3 shadow-[8px_8px_0_0_var(--ink)] sm:p-4 lg:h-[min(88dvh,760px)]"
-      >
-        <div className="flex items-center justify-between gap-3 px-1 pb-3">
-          <div className="flex items-center gap-1.5" aria-hidden="true">
-            <span className="size-3.5 rounded-full border-2 border-ink bg-accent" />
-            <span className="size-3.5 rounded-full border-2 border-ink bg-highlight" />
-            <span className="size-3.5 rounded-full border-2 border-ink bg-primary" />
-          </div>
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-ink-soft">
-            Room {roomCode}
-          </p>
-          <span className="w-[54px]" aria-hidden="true" />
-        </div>
+      <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 py-5 sm:px-8 sm:py-7 lg:px-10">
+        <SiteHeader compact />
 
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2.5 pb-3 lg:gap-x-4">
-          <div className="flex items-center gap-2" role="group" aria-label="Drawing tool">
-            <button
-              type="button"
-              aria-pressed={tool === "pen"}
-              onClick={() => setTool("pen")}
-              className={`${TOOL_BUTTON} ${tool === "pen" ? TOOL_ACTIVE : TOOL_IDLE}`}
-            >
-              <PenIcon />
-              Pen
-            </button>
-            <button
-              type="button"
-              aria-pressed={tool === "eraser"}
-              onClick={() => setTool("eraser")}
-              className={`${TOOL_BUTTON} ${tool === "eraser" ? TOOL_ACTIVE : TOOL_IDLE}`}
-            >
-              <EraserIcon />
-              Eraser
-            </button>
-          </div>
-
-          <div className="flex items-center gap-0.5" role="group" aria-label="Colour">
-            {COLORS.map((option) => {
-              const selected = color === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-label={`${option.name} colour`}
-                  aria-pressed={selected}
-                  title={option.name}
-                  onClick={() => {
-                    setColor(option.value);
-                    setTool("pen");
-                  }}
-                  className="grid size-9 cursor-pointer place-items-center rounded-full transition-colors duration-150 hover:bg-paper-deep"
-                >
-                  <span
-                    className={`grid size-7 place-items-center rounded-full border-2 border-ink ${
-                      selected ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""
-                    }`}
-                    style={{ backgroundColor: option.value }}
-                  >
-                    {selected ? <CheckIcon color={option.check} /> : null}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-2" role="group" aria-label="Stroke size">
-            {SIZES.map((option) => {
-              const selected = size === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-label={`${option.name} stroke`}
-                  aria-pressed={selected}
-                  title={option.name}
-                  onClick={() => setSize(option.value)}
-                  className={`grid size-10 cursor-pointer place-items-center rounded-xl border-2 border-ink transition-colors duration-150 ${
-                    selected ? TOOL_ACTIVE : TOOL_IDLE
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="rounded-full bg-ink"
-                    style={{ width: option.dot, height: option.dot }}
-                  />
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="ml-auto flex items-center gap-2">
-            <button
-              type="button"
-              onClick={undo}
-              disabled={!canUndo}
-              title="Undo (Ctrl/⌘ Z)"
-              className={ACTION_BUTTON}
-            >
-              <UndoIcon />
-              Undo
-            </button>
-            <button
-              type="button"
-              onClick={clear}
-              disabled={!canUndo}
-              className={`${ACTION_BUTTON} enabled:hover:bg-accent enabled:hover:text-ink`}
-            >
-              <TrashIcon />
-              Clear
-            </button>
-          </div>
-        </div>
-
-        {/* Body: users live inside the window on the left; a future chat
-            column can take the right side without reworking the layout. */}
-        <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-4">
-          <aside
-            aria-label="Users and points"
-            className="flex shrink-0 flex-row flex-wrap items-center gap-2 lg:w-44 lg:flex-col lg:items-stretch lg:content-start"
-          >
-            <p className="flex items-center gap-1.5 px-1 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-ink-soft">
-              <UsersIcon />
-              Doodlers
+        <section
+          aria-label={`Room ${roomCode} drawing window`}
+          className="mx-auto my-5 flex h-[calc(100dvh-88px)] min-h-[480px] w-full max-w-5xl flex-none flex-col rounded-[28px] border-2 border-ink bg-card p-3 shadow-[8px_8px_0_0_var(--ink)] sm:my-6 sm:h-auto sm:flex-1 sm:p-4 lg:my-7"
+        >
+          <div className="flex items-center justify-between gap-3 px-1 pb-3">
+            <div className="flex items-center gap-1.5" aria-hidden="true">
+              <span className="size-3.5 rounded-full border-2 border-ink bg-accent" />
+              <span className="size-3.5 rounded-full border-2 border-ink bg-highlight" />
+              <span className="size-3.5 rounded-full border-2 border-ink bg-primary" />
+            </div>
+            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-ink-soft">
+              Room {roomCode}
             </p>
-            <ul className="flex flex-row flex-wrap gap-2 lg:flex-col lg:content-start">
-              {USERS.map((user) => (
-                <li
-                  key={user.name}
-                  className="flex items-center justify-between gap-2 rounded-full border-2 border-ink bg-paper py-1 pl-1 pr-2.5"
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span
-                      className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink font-display text-xs font-extrabold ${user.tone}`}
-                    >
-                      {user.initial}
-                    </span>
-                    <span className="truncate font-display text-xs font-bold">{user.name}</span>
-                  </span>
-                  <span className="shrink-0 font-display text-sm font-extrabold tabular-nums">
-                    {user.points}
-                    <span className="ml-1 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-soft">
-                      pts
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </aside>
-
-          <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border-2 border-ink bg-white">
-            <div aria-hidden="true" className="canvas-grid pointer-events-none absolute inset-0" />
-            <canvas
-              ref={canvasRef}
-              aria-label="Drawing canvas"
-              className={`relative block h-full w-full touch-none select-none ${
-                tool === "eraser" ? "cursor-cell" : "cursor-crosshair"
-              }`}
-            />
+            <span className="w-[54px]" aria-hidden="true" />
           </div>
-        </div>
-      </section>
+
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2.5 pb-3 lg:gap-x-4">
+            <div className="flex items-center gap-2" role="group" aria-label="Drawing tool">
+              <button
+                type="button"
+                aria-pressed={tool === "pen"}
+                onClick={() => setTool("pen")}
+                className={`${TOOL_BUTTON} ${tool === "pen" ? TOOL_ACTIVE : TOOL_IDLE}`}
+              >
+                <PenIcon />
+                Pen
+              </button>
+              <button
+                type="button"
+                aria-pressed={tool === "eraser"}
+                onClick={() => setTool("eraser")}
+                className={`${TOOL_BUTTON} ${tool === "eraser" ? TOOL_ACTIVE : TOOL_IDLE}`}
+              >
+                <EraserIcon />
+                Eraser
+              </button>
+            </div>
+
+            <div className="flex items-center gap-0.5" role="group" aria-label="Colour">
+              {COLORS.map((option) => {
+                const selected = color === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-label={`${option.name} colour`}
+                    aria-pressed={selected}
+                    title={option.name}
+                    onClick={() => {
+                      setColor(option.value);
+                      setTool("pen");
+                    }}
+                    className="grid size-9 cursor-pointer place-items-center rounded-full transition-colors duration-150 hover:bg-paper-deep"
+                  >
+                    <span
+                      className={`grid size-7 place-items-center rounded-full border-2 border-ink ${
+                        selected ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""
+                      }`}
+                      style={{ backgroundColor: option.value }}
+                    >
+                      {selected ? <CheckIcon color={option.check} /> : null}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2" role="group" aria-label="Stroke size">
+              {SIZES.map((option) => {
+                const selected = size === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-label={`${option.name} stroke`}
+                    aria-pressed={selected}
+                    title={option.name}
+                    onClick={() => setSize(option.value)}
+                    className={`grid size-10 cursor-pointer place-items-center rounded-xl border-2 border-ink transition-colors duration-150 ${
+                      selected ? TOOL_ACTIVE : TOOL_IDLE
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="rounded-full bg-ink"
+                      style={{ width: option.dot, height: option.dot }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={undo}
+                disabled={!canUndo}
+                title="Undo (Ctrl/⌘ Z)"
+                className={ACTION_BUTTON}
+              >
+                <UndoIcon />
+                Undo
+              </button>
+              <button
+                type="button"
+                onClick={clear}
+                disabled={!canUndo}
+                className={`${ACTION_BUTTON} enabled:hover:bg-accent enabled:hover:text-ink`}
+              >
+                <TrashIcon />
+                Clear
+              </button>
+            </div>
+          </div>
+
+          {/* Body: users live inside the window on the left; a future chat
+              column can take the right side without reworking the layout. */}
+          <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-4">
+            <aside
+              aria-label="Users and points"
+              className="flex shrink-0 flex-row flex-wrap items-center gap-2 lg:w-44 lg:flex-col lg:items-stretch lg:content-start"
+            >
+              <p className="flex items-center gap-1.5 px-1 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-ink-soft">
+                <UsersIcon />
+                Doodlers
+              </p>
+              <ul className="flex flex-row flex-wrap gap-2 lg:flex-col lg:content-start">
+                {USERS.map((user) => (
+                  <li
+                    key={user.name}
+                    className="flex items-center justify-between gap-2 rounded-full border-2 border-ink bg-paper py-1 pl-1 pr-2.5"
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink font-display text-xs font-extrabold ${user.tone}`}
+                      >
+                        {user.initial}
+                      </span>
+                      <span className="truncate font-display text-xs font-bold">{user.name}</span>
+                    </span>
+                    <span className="shrink-0 font-display text-sm font-extrabold tabular-nums">
+                      {user.points}
+                      <span className="ml-1 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-soft">
+                        pts
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+
+            <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border-2 border-ink bg-white">
+              <div aria-hidden="true" className="canvas-grid pointer-events-none absolute inset-0" />
+              <canvas
+                ref={canvasRef}
+                aria-label="Drawing canvas"
+                className={`absolute inset-0 block h-full w-full touch-none select-none ${
+                  tool === "eraser" ? "cursor-cell" : "cursor-crosshair"
+                }`}
+              />
+            </div>
+          </div>
+        </section>
+
+        <SiteFooter />
+      </div>
     </main>
   );
 }

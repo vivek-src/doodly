@@ -26,11 +26,15 @@ export function LogoMark(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-export function Logo() {
+export function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2.5">
-      <LogoMark className="size-9" />
-      <span className="font-display text-[1.6rem] font-extrabold leading-none tracking-[-0.04em]">
+    <span className={`inline-flex items-center ${compact ? "gap-2 sm:gap-2.5" : "gap-2.5"}`}>
+      <LogoMark className={compact ? "size-7 sm:size-9" : "size-9"} />
+      <span
+        className={`font-display font-extrabold leading-none tracking-[-0.04em] ${
+          compact ? "text-[1.35rem] sm:text-[1.6rem]" : "text-[1.6rem]"
+        }`}
+      >
         Doodly
       </span>
     </span>
