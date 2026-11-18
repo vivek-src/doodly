@@ -70,12 +70,12 @@ const INITIAL_CHAT: ChatMessage[] = [
 const ERASER_SCALE = 3;
 
 const TOOL_BUTTON =
-  "inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-ink px-2.5 font-display text-xs font-bold text-ink transition-colors duration-150 sm:px-3";
+  "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-xl border-2 border-ink font-display text-xs font-bold text-ink transition-colors duration-150 sm:h-10 sm:w-auto sm:gap-1.5 sm:px-3";
 const TOOL_ACTIVE = "bg-highlight shadow-[2px_2px_0_0_var(--ink)]";
 const TOOL_IDLE = "bg-card hover:bg-paper-deep";
 
 const ACTION_BUTTON =
-  "inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-ink bg-card px-2.5 font-display text-xs font-bold text-ink transition-colors duration-150 hover:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-card sm:px-3";
+  "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border-2 border-ink bg-card font-display text-xs font-bold text-ink transition-colors duration-150 hover:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-card sm:h-10 sm:w-auto sm:gap-1.5 sm:px-3";
 
 function midpoint(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -172,7 +172,7 @@ function UsersIcon() {
 
 function CheckIcon({ color }: { color: string }) {
   return (
-    <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 16 16" className="size-2.5 sm:size-3.5" fill="none" aria-hidden="true">
       <path
         d="M3.5 8.5 6.5 11.5 12.5 4.5"
         stroke={color}
@@ -525,11 +525,33 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
             <p className="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-ink-soft">
               Room {roomCode}
             </p>
-            <span className="w-[54px]" aria-hidden="true" />
+            <div className="flex items-center gap-1 sm:hidden">
+              <button
+                type="button"
+                aria-label="Undo"
+                onClick={undo}
+                disabled={!canUndo}
+                title="Undo (Ctrl/⌘ Z)"
+                className="grid size-7 cursor-pointer place-items-center rounded-lg border-2 border-ink bg-card text-ink transition-colors duration-150 hover:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-card"
+              >
+                <UndoIcon />
+              </button>
+              <button
+                type="button"
+                aria-label="Clear"
+                onClick={clear}
+                disabled={!canUndo}
+                title="Clear canvas"
+                className="grid size-7 cursor-pointer place-items-center rounded-lg border-2 border-ink bg-card text-ink transition-colors duration-150 enabled:hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-card"
+              >
+                <TrashIcon />
+              </button>
+            </div>
+            <span className="hidden w-[54px] sm:block" aria-hidden="true" />
           </div>
 
-          <div className="-mx-1.5 flex items-center gap-x-2.5 overflow-x-auto px-1.5 py-1.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:gap-y-2.5 sm:overflow-visible sm:p-0 sm:pb-3 lg:gap-x-4 [&::-webkit-scrollbar]:hidden">
-            <div className="flex shrink-0 items-center gap-2" role="group" aria-label="Drawing tool">
+          <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-1 pb-2 sm:justify-start sm:gap-x-2.5 sm:gap-y-2.5 sm:pb-3 lg:gap-x-4">
+            <div className="flex items-center gap-1 sm:gap-2" role="group" aria-label="Drawing tool">
               <button
                 type="button"
                 aria-pressed={tool === "pen"}
@@ -550,7 +572,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
               </button>
             </div>
 
-            <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Colour">
+            <div className="flex items-center sm:gap-0.5" role="group" aria-label="Colour">
               {COLORS.map((option) => {
                 const selected = color === option.value;
                 return (
@@ -564,10 +586,10 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
                       setColor(option.value);
                       setTool("pen");
                     }}
-                    className="grid size-9 cursor-pointer place-items-center rounded-full transition-colors duration-150 hover:bg-paper-deep"
+                    className="grid size-6 cursor-pointer place-items-center rounded-full transition-colors duration-150 hover:bg-paper-deep sm:size-9"
                   >
                     <span
-                      className={`grid size-7 place-items-center rounded-full border-2 border-ink ${
+                      className={`grid size-4 place-items-center rounded-full border-2 border-ink sm:size-7 ${
                         selected ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""
                       }`}
                       style={{ backgroundColor: option.value }}
@@ -579,7 +601,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
               })}
             </div>
 
-            <div className="flex shrink-0 items-center gap-2" role="group" aria-label="Stroke size">
+            <div className="flex items-center gap-0.5 sm:gap-2" role="group" aria-label="Stroke size">
               {SIZES.map((option) => {
                 const selected = size === option.value;
                 return (
@@ -590,7 +612,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
                     aria-pressed={selected}
                     title={option.name}
                     onClick={() => setSize(option.value)}
-                    className={`grid size-10 cursor-pointer place-items-center rounded-xl border-2 border-ink transition-colors duration-150 ${
+                    className={`grid size-6 cursor-pointer place-items-center rounded-xl border-2 border-ink transition-colors duration-150 sm:size-10 ${
                       selected ? TOOL_ACTIVE : TOOL_IDLE
                     }`}
                   >
@@ -604,7 +626,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
               })}
             </div>
 
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+            <div className="ml-auto hidden items-center gap-2 sm:flex">
               <button
                 type="button"
                 onClick={undo}
