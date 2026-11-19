@@ -45,7 +45,7 @@ export default function Home() {
               Type a name and jump in. Your friends will do the rest.
             </p>
 
-            <div className="rise mt-6 max-w-md" style={{ animationDelay: "260ms" }}>
+            <div className="rise mt-6 max-w-sm" style={{ animationDelay: "260ms" }}>
               <EnterRoomForm />
             </div>
           </div>
