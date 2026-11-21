@@ -7,6 +7,10 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./events": "./src/events.ts",
     "./word-bank": "./src/word-bank.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }
