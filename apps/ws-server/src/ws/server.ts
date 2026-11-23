@@ -9,7 +9,10 @@ import {
 } from "@doodly/shared";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 import {
-  getSocket,
+  DEFAULT_HEARTBEAT_INTERVAL_MS,
+  startHeartbeat,
+} from "./heartbeat";
+import {
   registerSocket,
   removeSocket,
   setSocketAlive,
@@ -17,7 +20,6 @@ import {
 
 export const DEFAULT_WS_PATH = "/ws";
 
-const DEFAULT_HEARTBEAT_INTERVAL_MS = 30_000;
 const DEFAULT_MAX_PAYLOAD_BYTES = 1024 * 1024;
 const CLOSE_GRACE_MS = 1_000;
 const INVALID_PAYLOAD_MESSAGE = "Invalid message payload.";
@@ -263,29 +265,7 @@ export function attachWebSocketServer(
     }
   });
 
-  let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
-
-  if (heartbeatIntervalMs > 0) {
-    heartbeatTimer = setInterval(() => {
-      for (const id of clients.keys()) {
-        const entry = getSocket(id);
-
-        if (!entry || entry.ws.readyState !== WebSocket.OPEN) {
-          continue;
-        }
-
-        if (!entry.isAlive) {
-          entry.ws.terminate();
-          continue;
-        }
-
-        setSocketAlive(id, false);
-        entry.ws.ping();
-      }
-    }, heartbeatIntervalMs);
-
-    heartbeatTimer.unref();
-  }
+  const stopHeartbeat = startHeartbeat(heartbeatIntervalMs);
 
   const close = (): Promise<void> => {
     if (closePromise) {
@@ -294,11 +274,7 @@ export function attachWebSocketServer(
 
     isClosing = true;
     server.off("upgrade", handleUpgrade);
-
-    if (heartbeatTimer) {
-      clearInterval(heartbeatTimer);
-      heartbeatTimer = undefined;
-    }
+    stopHeartbeat();
 
     for (const socket of wss.clients) {
       if (socket.readyState === WebSocket.OPEN) {
