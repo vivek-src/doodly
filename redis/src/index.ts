@@ -25,6 +25,7 @@ export {
   roomUsedWordsKey,
   type RoomKeys,
 } from "./keys";
+export { pingRedis } from "./health";
 export {
   publishRoomEvent,
   subscribeToRoom,
