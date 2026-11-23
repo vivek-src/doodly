@@ -4,6 +4,7 @@
   "workspaces": [
     "apps/*",
     "packages/*",
+    "redis",
     "shared"
   ],
   "scripts": {
