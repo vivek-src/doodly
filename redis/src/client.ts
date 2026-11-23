@@ -55,6 +55,8 @@ function createClient(role: RedisRole, url?: string): Redis {
   const client = new Redis(resolveRedisUrl(url), {
     connectionName: `doodly:${role}`,
     retryStrategy,
+    // Explicitly resume active channel subscriptions after a reconnect.
+    ...(role === "sub" ? { autoResubscribe: true } : {}),
   });
 
   // Attach immediately so transient connection errors are logged, not thrown.
