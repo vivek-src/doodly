@@ -8,6 +8,12 @@ import {
   type ServerEvent,
 } from "@doodly/shared";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
+import {
+  getSocket,
+  registerSocket,
+  removeSocket,
+  setSocketAlive,
+} from "./registry";
 
 export const DEFAULT_WS_PATH = "/ws";
 
@@ -133,7 +139,6 @@ export function attachWebSocketServer(
   });
 
   const clients = new Map<string, WsClient>();
-  const aliveSockets = new WeakMap<WebSocket, boolean>();
   let isClosing = false;
   let closePromise: Promise<void> | null = null;
 
@@ -188,10 +193,10 @@ export function attachWebSocketServer(
     };
 
     clients.set(id, client);
-    aliveSockets.set(socket, true);
+    registerSocket(id, socket);
 
     socket.on("pong", () => {
-      aliveSockets.set(socket, true);
+      setSocketAlive(id, true);
     });
 
     socket.on("message", (data, isBinary) => {
@@ -228,7 +233,7 @@ export function attachWebSocketServer(
 
     socket.on("close", (code, reason) => {
       clients.delete(id);
-      aliveSockets.delete(socket);
+      removeSocket(id);
 
       if (!onDisconnect) {
         return;
@@ -262,18 +267,20 @@ export function attachWebSocketServer(
 
   if (heartbeatIntervalMs > 0) {
     heartbeatTimer = setInterval(() => {
-      for (const socket of wss.clients) {
-        if (socket.readyState !== WebSocket.OPEN) {
+      for (const id of clients.keys()) {
+        const entry = getSocket(id);
+
+        if (!entry || entry.ws.readyState !== WebSocket.OPEN) {
           continue;
         }
 
-        if (aliveSockets.get(socket) === false) {
-          socket.terminate();
+        if (!entry.isAlive) {
+          entry.ws.terminate();
           continue;
         }
 
-        aliveSockets.set(socket, false);
-        socket.ping();
+        setSocketAlive(id, false);
+        entry.ws.ping();
       }
     }, heartbeatIntervalMs);
 
