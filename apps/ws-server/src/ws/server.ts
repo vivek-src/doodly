@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import type { Duplex } from "node:stream";
 import {
-  clientActionSchema,
   type ClientAction,
   type ErrorCode,
   type ServerEvent,
@@ -13,17 +12,23 @@ import {
   startHeartbeat,
 } from "./heartbeat";
 import {
+  consumeRateLimit,
+  getRateLimitCategory,
+  removeSocketRateLimit,
+} from "./rateLimit";
+import {
   registerSocket,
   removeSocket,
   setSocketAlive,
 } from "./registry";
+import { invalidPayloadError, parseClientFrame } from "./router";
 
 export const DEFAULT_WS_PATH = "/ws";
 
 const DEFAULT_MAX_PAYLOAD_BYTES = 1024 * 1024;
 const CLOSE_GRACE_MS = 1_000;
-const INVALID_PAYLOAD_MESSAGE = "Invalid message payload.";
 const INTERNAL_ERROR_MESSAGE = "Internal server error.";
+const RATE_LIMITED_MESSAGE = "Rate limit exceeded. Please slow down.";
 
 export type WsClient = {
   readonly id: string;
@@ -91,19 +96,6 @@ function decodeText(data: RawData): string {
   }
 
   return data.toString("utf8");
-}
-
-function parseClientAction(raw: string): ClientAction | null {
-  let value: unknown;
-
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-
-  const result = clientActionSchema.safeParse(value);
-  return result.success ? result.data : null;
 }
 
 /** Serialize and send a typed server event to one socket. */
@@ -203,14 +195,25 @@ export function attachWebSocketServer(
 
     socket.on("message", (data, isBinary) => {
       if (isBinary) {
-        sendError(client, "INVALID_PAYLOAD", INVALID_PAYLOAD_MESSAGE);
+        client.send(invalidPayloadError());
         return;
       }
 
-      const action = parseClientAction(decodeText(data));
+      const result = parseClientFrame(decodeText(data));
 
-      if (!action) {
-        sendError(client, "INVALID_PAYLOAD", INVALID_PAYLOAD_MESSAGE);
+      if (!result.ok) {
+        client.send(result.error);
+        return;
+      }
+
+      const { action } = result;
+      const limit = consumeRateLimit(
+        id,
+        getRateLimitCategory(action.type),
+      );
+
+      if (!limit.allowed) {
+        sendError(client, "RATE_LIMITED", RATE_LIMITED_MESSAGE);
         return;
       }
 
@@ -236,6 +239,7 @@ export function attachWebSocketServer(
     socket.on("close", (code, reason) => {
       clients.delete(id);
       removeSocket(id);
+      removeSocketRateLimit(id);
 
       if (!onDisconnect) {
         return;
