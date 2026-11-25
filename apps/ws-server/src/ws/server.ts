@@ -22,6 +22,9 @@ import {
   setSocketAlive,
 } from "./registry";
 import { invalidPayloadError, parseClientFrame } from "./router";
+import { sendEvent } from "./send";
+
+export { sendEvent } from "./send";
 
 export const DEFAULT_WS_PATH = "/ws";
 
@@ -98,16 +101,6 @@ function decodeText(data: RawData): string {
   return data.toString("utf8");
 }
 
-/** Serialize and send a typed server event to one socket. */
-export function sendEvent(socket: WebSocket, event: ServerEvent): boolean {
-  if (socket.readyState !== WebSocket.OPEN) {
-    return false;
-  }
-
-  socket.send(JSON.stringify(event));
-  return true;
-}
-
 /**
  * Attach the WebSocket transport to an existing Node HTTP server.
  *
@@ -175,7 +168,7 @@ export function attachWebSocketServer(
     const id = randomUUID();
     const client: WsClient = {
       id,
-      send: (event) => sendEvent(socket, event),
+      send: (event) => sendEvent(socket, event) === "sent",
       close: (code = 1000, reason = "") => {
         if (
           socket.readyState === WebSocket.OPEN ||
