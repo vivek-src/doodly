@@ -164,6 +164,7 @@ export const roomQuickJoinActionSchema = z.object({
 export const roomCreateActionSchema = z.object({
   type: z.literal("room:create"),
   name: playerNameSchema,
+  isPrivate: z.boolean().optional(),
 });
 
 export const roomJoinActionSchema = z.object({
