@@ -1,14 +1,24 @@
 import { randomInt } from "node:crypto";
-import type { GamePhase, RoundSummary } from "@doodly/shared";
+import type {
+  FinalScore,
+  GameOver,
+  GamePhase,
+  PlayerId,
+  RoomCode,
+  RoundSummary,
+} from "@doodly/shared";
 import { transitionRoomState, type TimerCoordinatorRoomContext } from "./timerLease";
 import { markWordUsed, pickWordChoices } from "./wordBank";
 import {
   DEFAULT_CHOICE_DEADLINE_MS,
   DEFAULT_DRAWING_DURATION_MS,
+  DEFAULT_GAME_OVER_DURATION_MS,
   DEFAULT_LOBBY_COUNTDOWN_MS,
   DEFAULT_ROUND_SUMMARY_DURATION_MS,
   DRAWING_HINT_REVEAL_RATIOS,
   MIN_PLAYERS_TO_START,
+  clearMatchState,
+  expireFinishedRoom,
   failure,
   hasNextConnectedInRound,
   mapTransitionFailure,
@@ -17,13 +27,17 @@ import {
   readDrawingHintState,
   readRoomGameState,
   readRoomPlayers,
+  readRoomScores,
   readRoomTurnOrder,
   readRoomWordChoices,
+  removeRoomFromOpenIndex,
   resetDrawingRound,
   resolveChoiceDeadlineMs,
   resolveCountdownMs,
   resolveDrawingDurationMs,
+  resolveGameOverDurationMs,
   resolveRoundSummaryDurationMs,
+  restorePublicRoomInOpenIndex,
   roomNotFound,
   selectNextDrawer,
 } from "./gameState";
@@ -32,8 +46,11 @@ import type {
   ChoosingTimerDueInput,
   DrawingHintDueInput,
   GameEngineResult,
+  GameOverTimerDueInput,
   GameStartInput,
   LobbyTimerDueInput,
+  PlayAgainInput,
+  PlayerLeftInput,
   RoomGameState,
   RoundEndInput,
   RoundEndReason,
@@ -43,6 +60,7 @@ import type {
 } from "./gameState";
 import {
   deliverWordChoices,
+  publishGameOver,
   publishPhaseChanged,
   publishRoundSummary,
 } from "./gameEvents";
@@ -62,6 +80,7 @@ import {
 export {
   DEFAULT_CHOICE_DEADLINE_MS,
   DEFAULT_DRAWING_DURATION_MS,
+  DEFAULT_GAME_OVER_DURATION_MS,
   DEFAULT_LOBBY_COUNTDOWN_MS,
   DEFAULT_ROUND_SUMMARY_DURATION_MS,
   DRAWING_HINT_REVEAL_RATIOS,
@@ -76,8 +95,11 @@ export type {
   GameEngineErrorCode,
   GameEngineFailure,
   GameEngineResult,
+  GameOverTimerDueInput,
   GameStartInput,
   LobbyTimerDueInput,
+  PlayAgainInput,
+  PlayerLeftInput,
   RoomGameState,
   RoomVisibility,
   RoundEndInput,
@@ -578,6 +600,13 @@ export async function handleChoosingTimerDue(
     return noopResult(snapshot.roomCode, snapshot.endsAt);
   }
 
+  if (snapshot.connectedPlayerIds.length < MIN_PLAYERS_TO_START) {
+    return finishGame(snapshot, {
+      now: input.now ?? Date.now(),
+      ownerPodId: input.ownerPodId,
+    });
+  }
+
   if (snapshot.endsAt === null) {
     return noopResult(snapshot.roomCode, null);
   }
@@ -625,6 +654,13 @@ export async function handleDrawingHintDue(
 
   if (snapshot.phase !== "drawing") {
     return noopResult(snapshot.roomCode, snapshot.endsAt);
+  }
+
+  if (snapshot.connectedPlayerIds.length < MIN_PLAYERS_TO_START) {
+    return finishGame(snapshot, {
+      now: input.now ?? Date.now(),
+      ownerPodId: input.ownerPodId,
+    });
   }
 
   if (snapshot.nextHintAt === null) {
@@ -743,6 +779,13 @@ export async function handleRoundEnd(
     return noopResult(snapshot.roomCode, snapshot.endsAt);
   }
 
+  if (snapshot.connectedPlayerIds.length < MIN_PLAYERS_TO_START) {
+    return finishGame(snapshot, {
+      now: input.now ?? Date.now(),
+      ownerPodId: input.ownerPodId,
+    });
+  }
+
   if (!snapshot.drawerId) {
     return failure("WRONG_PHASE", "Drawing round has no active drawer.");
   }
@@ -829,6 +872,7 @@ export async function handleRoundEnd(
 /**
  * Advance from the brief round summary screen to the next choosing turn.
  * Wraps to the next round after the last connected drawer in turn order.
+ * When the final round finishes (or only one player remains), the match ends.
  */
 export async function handleRoundSummaryTimerDue(
   input: RoundSummaryTimerDueInput,
@@ -849,6 +893,14 @@ export async function handleRoundSummaryTimerDue(
     return noopResult(snapshot.roomCode, snapshot.endsAt);
   }
 
+  if (snapshot.connectedPlayerIds.length < MIN_PLAYERS_TO_START) {
+    return finishGame(snapshot, {
+      now,
+      gameOverDurationMs: input.gameOverDurationMs,
+      ownerPodId: input.ownerPodId,
+    });
+  }
+
   const storedTurnOrder = await readRoomTurnOrder(snapshot.roomCode);
   const turnOrder = mergeConnectedIntoTurnOrder(
     storedTurnOrder,
@@ -860,6 +912,15 @@ export async function handleRoundSummaryTimerDue(
     snapshot.drawerId,
   );
   const baseRound = Math.max(1, snapshot.round);
+
+  if (!hasNextInRound && baseRound >= snapshot.totalRounds) {
+    return finishGame(snapshot, {
+      now,
+      gameOverDurationMs: input.gameOverDurationMs,
+      ownerPodId: input.ownerPodId,
+    });
+  }
+
   const nextRound = hasNextInRound ? baseRound : baseRound + 1;
 
   return startChoosingFromSnapshot(snapshot, {
@@ -870,6 +931,297 @@ export async function handleRoundSummaryTimerDue(
     choiceDeadlineMs: resolveChoiceDeadlineMs(input.choiceDeadlineMs),
     ownerPodId: input.ownerPodId,
   });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Game over & rematch                                                        */
+/* -------------------------------------------------------------------------- */
+
+type FinishGameOptions = {
+  now: number;
+  gameOverDurationMs?: number;
+  ownerPodId?: string;
+};
+
+async function buildFinalStandings(
+  roomCode: RoomCode,
+): Promise<{ finalScores: FinalScore[]; winnerId: PlayerId | null }> {
+  const [players, scores] = await Promise.all([
+    readRoomPlayers(roomCode),
+    readRoomScores(roomCode),
+  ]);
+  const standings = players
+    .map((player) => ({
+      playerId: player.id,
+      name: player.name,
+      score: scores.get(player.id) ?? 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        a.name.localeCompare(b.name) ||
+        a.playerId.localeCompare(b.playerId),
+    );
+  const finalScores: FinalScore[] = standings.map((entry, index) => ({
+    ...entry,
+    rank: index + 1,
+  }));
+
+  return {
+    finalScores,
+    winnerId: finalScores[0]?.playerId ?? null,
+  };
+}
+
+async function finishGame(
+  snapshot: RoomGameState,
+  options: FinishGameOptions,
+): Promise<GameEngineResult> {
+  if (
+    snapshot.phase !== "choosing" &&
+    snapshot.phase !== "drawing" &&
+    snapshot.phase !== "round_summary"
+  ) {
+    return noopResult(snapshot.roomCode, snapshot.endsAt);
+  }
+
+  const gameOverDurationMs = resolveGameOverDurationMs(
+    options.gameOverDurationMs,
+  );
+  const endsAt = options.now + gameOverDurationMs;
+  const transition = await transitionRoomState({
+    roomCode: snapshot.roomCode,
+    expectedPhase: snapshot.phase,
+    expectedTurnSeq: snapshot.turnSeq,
+    nextPhase: "game_over",
+    endsAt,
+    nextHintAt: null,
+    fields: {
+      drawerId: "",
+      secretWord: "",
+      wordChoices: "",
+      revealedIndexes: "[]",
+      hintSchedule: "[]",
+    },
+    ownerPodId: options.ownerPodId,
+  });
+
+  if (!transition.ok) {
+    return mapTransitionFailure(
+      transition.code,
+      snapshot.roomCode,
+      snapshot.endsAt,
+    );
+  }
+
+  await removeRoomFromOpenIndex(snapshot.roomCode);
+
+  const { finalScores, winnerId } = await buildFinalStandings(
+    snapshot.roomCode,
+  );
+  const result: GameOver = {
+    winnerId,
+    finalScores,
+    roundsPlayed: Math.max(0, snapshot.round),
+  };
+
+  // Durable match flushing is intentionally skipped: this workspace does not
+  // use @skribbl/db (or any PostgreSQL client package).
+
+  await publishPhaseChanged(snapshot.roomCode, {
+    type: "phase:changed",
+    phase: "game_over",
+    round: snapshot.round,
+    totalRounds: snapshot.totalRounds,
+    drawerId: null,
+    phaseEndsAt: endsAt,
+    wordHint: null,
+  });
+  await publishGameOver(snapshot.roomCode, result);
+
+  return {
+    ok: true,
+    action: "game_over",
+    roomCode: snapshot.roomCode,
+    endsAt,
+    turnSeq: transition.turnSeq,
+    round: snapshot.round,
+    drawerId: null,
+    result,
+  };
+}
+
+/**
+ * End the match immediately when a departure leaves fewer than two connected
+ * players. Call after room leave/disconnect events mid-match.
+ */
+export async function handlePlayerLeft(
+  input: PlayerLeftInput,
+): Promise<GameEngineResult> {
+  const snapshot = await readRoomGameState(input.roomCode);
+
+  if (!snapshot) {
+    return roomNotFound();
+  }
+
+  if (
+    snapshot.phase !== "choosing" &&
+    snapshot.phase !== "drawing" &&
+    snapshot.phase !== "round_summary"
+  ) {
+    return noopResult(snapshot.roomCode, snapshot.endsAt);
+  }
+
+  if (snapshot.connectedPlayerIds.length >= MIN_PLAYERS_TO_START) {
+    return noopResult(snapshot.roomCode, snapshot.endsAt);
+  }
+
+  return finishGame(snapshot, {
+    now: input.now ?? Date.now(),
+    gameOverDurationMs: input.gameOverDurationMs,
+    ownerPodId: input.ownerPodId,
+  });
+}
+
+/**
+ * Expire the finished room once the podium timer elapses without a rematch.
+ */
+export async function handleGameOverTimerDue(
+  input: GameOverTimerDueInput,
+): Promise<GameEngineResult> {
+  const snapshot = await readRoomGameState(input.roomCode);
+
+  if (!snapshot) {
+    return roomNotFound();
+  }
+
+  if (snapshot.phase !== "game_over") {
+    return noopResult(snapshot.roomCode, snapshot.endsAt);
+  }
+
+  const now = input.now ?? Date.now();
+
+  if (snapshot.endsAt === null || snapshot.endsAt > now) {
+    return noopResult(snapshot.roomCode, snapshot.endsAt);
+  }
+
+  const transition = await transitionRoomState({
+    roomCode: snapshot.roomCode,
+    expectedPhase: "game_over",
+    expectedTurnSeq: snapshot.turnSeq,
+    nextPhase: "game_over",
+    endsAt: null,
+    nextHintAt: null,
+    fields: {
+      drawerId: "",
+      secretWord: "",
+      wordChoices: "",
+      revealedIndexes: "[]",
+      hintSchedule: "[]",
+    },
+    ownerPodId: input.ownerPodId,
+  });
+
+  if (!transition.ok) {
+    return mapTransitionFailure(
+      transition.code,
+      snapshot.roomCode,
+      snapshot.endsAt,
+    );
+  }
+
+  await expireFinishedRoom(snapshot.roomCode);
+
+  return {
+    ok: true,
+    action: "room_expired",
+    roomCode: snapshot.roomCode,
+    endsAt: null,
+    turnSeq: transition.turnSeq,
+    round: snapshot.round,
+    drawerId: null,
+  };
+}
+
+/**
+ * Host-triggered rematch from the podium. Resets the room to the lobby with
+ * zeroed scores, cleared turn order/used words, and fresh round counters.
+ */
+export async function handlePlayAgain(
+  input: PlayAgainInput,
+): Promise<GameEngineResult> {
+  const snapshot = await readRoomGameState(input.roomCode);
+
+  if (!snapshot) {
+    return roomNotFound();
+  }
+
+  if (snapshot.phase !== "game_over") {
+    return failure(
+      "WRONG_PHASE",
+      "Play again is only available after the game ends.",
+    );
+  }
+
+  if (snapshot.hostId !== input.senderId) {
+    return failure("NOT_HOST", "Only the host can start a rematch.");
+  }
+
+  const transition = await transitionRoomState({
+    roomCode: snapshot.roomCode,
+    expectedPhase: "game_over",
+    expectedTurnSeq: snapshot.turnSeq,
+    nextPhase: "lobby",
+    endsAt: null,
+    nextHintAt: null,
+    fields: {
+      round: 0,
+      drawerId: "",
+      secretWord: "",
+      wordChoices: "",
+      turnOrder: "",
+      revealedIndexes: "[]",
+      hintSchedule: "[]",
+    },
+    ownerPodId: input.ownerPodId,
+  });
+
+  if (!transition.ok) {
+    return mapTransitionFailure(
+      transition.code,
+      snapshot.roomCode,
+      snapshot.endsAt,
+    );
+  }
+
+  await clearMatchState(snapshot.roomCode);
+
+  if (snapshot.visibility === "public") {
+    await restorePublicRoomInOpenIndex(
+      snapshot.roomCode,
+      snapshot.connectedPlayerIds.length,
+    );
+  }
+
+  await publishPhaseChanged(snapshot.roomCode, {
+    type: "phase:changed",
+    phase: "lobby",
+    round: 0,
+    totalRounds: snapshot.totalRounds,
+    drawerId: null,
+    phaseEndsAt: null,
+    wordHint: null,
+  });
+
+  return {
+    ok: true,
+    action: "play_again_reset",
+    roomCode: snapshot.roomCode,
+    endsAt: null,
+    turnSeq: transition.turnSeq,
+    round: 0,
+    drawerId: null,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -901,6 +1253,16 @@ export async function handleRoomTimerDue(
   if (context.state.phase === "round_summary") {
     if (context.due.includes("phase")) {
       return handleRoundSummaryTimerDue({
+        roomCode: context.roomCode,
+        now: context.now,
+        ownerPodId: context.podId,
+      });
+    }
+  }
+
+  if (context.state.phase === "game_over") {
+    if (context.due.includes("phase")) {
+      return handleGameOverTimerDue({
         roomCode: context.roomCode,
         now: context.now,
         ownerPodId: context.podId,

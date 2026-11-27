@@ -4,6 +4,7 @@ export {
   WORD_CATEGORIES,
   type WordCategory,
 } from "./word-bank";
+
 export {
   ERROR_CODES,
   WORD_CHOICE_COUNT,
@@ -21,6 +22,7 @@ export {
   gameOverEventSchema,
   gameOverSchema,
   gamePhaseSchema,
+  gamePlayAgainActionSchema,
   gameStartActionSchema,
   guessResultSchema,
   phaseChangedEventSchema,

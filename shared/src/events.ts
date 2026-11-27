@@ -186,6 +186,10 @@ export const wordPickActionSchema = z.object({
   word: z.string().min(1).max(40),
 });
 
+export const gamePlayAgainActionSchema = z.object({
+  type: z.literal("game:play_again"),
+});
+
 export const canvasStrokeActionSchema = z.object({
   type: z.literal("canvas:stroke"),
   stroke: strokeSchema,
@@ -211,6 +215,7 @@ export const clientActionSchema = z.discriminatedUnion("type", [
   roomLeaveActionSchema,
   gameStartActionSchema,
   wordPickActionSchema,
+  gamePlayAgainActionSchema,
   canvasStrokeActionSchema,
   canvasUndoActionSchema,
   canvasClearActionSchema,

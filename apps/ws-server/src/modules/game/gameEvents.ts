@@ -1,4 +1,5 @@
 import type {
+  GameOver,
   PlayerId,
   RoomCode,
   RoundSummary,
@@ -82,6 +83,26 @@ export async function publishRoundSummary(
   } catch (error) {
     console.error(
       `[game] Failed to publish round summary for room ${roomCode}`,
+      error,
+    );
+  }
+}
+
+export async function publishGameOver(
+  roomCode: RoomCode,
+  result: GameOver,
+): Promise<void> {
+  const event: Extract<ServerEvent, { type: "game:over" }> = {
+    type: "game:over",
+    result,
+  };
+  const envelope: BroadcastRoomEnvelope = { type: "broadcast", event };
+
+  try {
+    await publishRoomEvent(roomCode, envelope);
+  } catch (error) {
+    console.error(
+      `[game] Failed to publish game over for room ${roomCode}`,
       error,
     );
   }
