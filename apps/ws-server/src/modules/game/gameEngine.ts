@@ -4,6 +4,7 @@ import type {
   GamePhase,
   PlayerId,
   RoomCode,
+  RoundSummary,
   ServerEvent,
 } from "@doodly/shared";
 import {
@@ -12,6 +13,7 @@ import {
   publishRoomEvent,
   roomMetaKey,
   roomPlayersKey,
+  roomScoresKey,
   roomStrokesKey,
 } from "@doodly/redis";
 import { getSocketByPlayer } from "../../ws/registry";
@@ -39,6 +41,15 @@ export const DRAWING_HINT_REVEAL_RATIOS: readonly number[] = Object.freeze([
   0.4,
   0.7,
 ]);
+
+/** Brief round summary screen duration (~5s). */
+export const DEFAULT_ROUND_SUMMARY_DURATION_MS = 5_000;
+
+/** Points awarded to each guesser who identified the secret word. */
+export const GUESSER_ROUND_POINTS = 100;
+
+/** Drawer bonus awarded per correct guesser in the round. */
+export const DRAWER_BONUS_PER_GUESSER = 50;
 
 const GAME_PHASES: readonly GamePhase[] = [
   "lobby",
@@ -91,7 +102,8 @@ export type GameEngineAction =
   | "choosing_started"
   | "word_picked"
   | "auto_picked"
-  | "hint_revealed";
+  | "hint_revealed"
+  | "round_ended";
 
 export type GameEngineResult =
   | {
@@ -105,6 +117,8 @@ export type GameEngineResult =
       wordChoices?: string[];
       word?: string;
       wordHint?: string | null;
+      summary?: RoundSummary;
+      drawerBonus?: number;
     }
   | GameEngineFailure;
 
@@ -161,6 +175,24 @@ export type ChoosingTimerDueInput = {
 export type DrawingHintDueInput = {
   roomCode: string;
   now?: number;
+  ownerPodId?: string;
+};
+
+export type RoundEndReason = "all_guessed" | "time_up";
+
+export type RoundEndInput = {
+  roomCode: string;
+  now?: number;
+  summaryDurationMs?: number;
+  /** Explicit reason; otherwise derived from the players' hasGuessed flags. */
+  reason?: RoundEndReason;
+  ownerPodId?: string;
+};
+
+export type RoundSummaryTimerDueInput = {
+  roomCode: string;
+  now?: number;
+  choiceDeadlineMs?: number;
   ownerPodId?: string;
 };
 
@@ -268,6 +300,19 @@ function resolveDrawingDurationMs(drawingDurationMs?: number): number {
   if (!Number.isFinite(resolved) || resolved <= 0) {
     throw new Error(
       "Drawing duration must be a positive number of milliseconds.",
+    );
+  }
+
+  return Math.trunc(resolved);
+}
+
+function resolveRoundSummaryDurationMs(summaryDurationMs?: number): number {
+  const resolved =
+    summaryDurationMs ?? DEFAULT_ROUND_SUMMARY_DURATION_MS;
+
+  if (!Number.isFinite(resolved) || resolved <= 0) {
+    throw new Error(
+      "Round summary duration must be a positive number of milliseconds.",
     );
   }
 
@@ -506,6 +551,61 @@ export async function readRoomGameState(
   };
 }
 
+type RoomPlayerSnapshot = {
+  id: PlayerId;
+  name: string;
+  isConnected: boolean;
+  hasGuessed: boolean;
+};
+
+function parseRoomPlayers(values: readonly string[]): RoomPlayerSnapshot[] {
+  const players: RoomPlayerSnapshot[] = [];
+
+  for (const raw of values) {
+    let parsed: unknown;
+
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+
+    if (typeof parsed !== "object" || parsed === null) {
+      continue;
+    }
+
+    const player = parsed as {
+      id?: unknown;
+      name?: unknown;
+      isConnected?: unknown;
+      hasGuessed?: unknown;
+    };
+
+    if (typeof player.id !== "string" || player.id.length === 0) {
+      continue;
+    }
+
+    players.push({
+      id: player.id as PlayerId,
+      name:
+        typeof player.name === "string" && player.name.length > 0
+          ? player.name
+          : (player.id as string),
+      isConnected: player.isConnected !== false,
+      hasGuessed: player.hasGuessed === true,
+    });
+  }
+
+  return players;
+}
+
+async function readRoomPlayers(
+  roomCode: RoomCode,
+): Promise<RoomPlayerSnapshot[]> {
+  const values = await getRedis().hvals(roomPlayersKey(roomCode));
+  return parseRoomPlayers(values);
+}
+
 function mapTransitionFailure(
   code: "ROOM_NOT_FOUND" | "NOT_OWNER" | "STALE",
   roomCode: RoomCode,
@@ -604,6 +704,26 @@ async function publishPhaseChanged(
   } catch (error) {
     console.error(
       `[game] Failed to publish phase change for room ${roomCode}`,
+      error,
+    );
+  }
+}
+
+async function publishRoundSummary(
+  roomCode: RoomCode,
+  summary: RoundSummary,
+): Promise<void> {
+  const event: Extract<ServerEvent, { type: "round:summary" }> = {
+    type: "round:summary",
+    summary,
+  };
+  const envelope: BroadcastRoomEnvelope = { type: "broadcast", event };
+
+  try {
+    await publishRoomEvent(roomCode, envelope);
+  } catch (error) {
+    console.error(
+      `[game] Failed to publish round summary for room ${roomCode}`,
       error,
     );
   }
@@ -1093,6 +1213,217 @@ export async function handleDrawingHintDue(
 }
 
 /**
+ * Finish the active drawing round: reveal the word, compute score deltas and
+ * the drawer bonus, persist scores, and hold a brief round summary screen.
+ */
+export async function handleRoundEnd(
+  input: RoundEndInput,
+): Promise<GameEngineResult> {
+  const snapshot = await readRoomGameState(input.roomCode);
+
+  if (!snapshot) {
+    return roomNotFound();
+  }
+
+  if (snapshot.phase !== "drawing") {
+    return {
+      ok: true,
+      action: "noop",
+      roomCode: snapshot.roomCode,
+      endsAt: snapshot.endsAt,
+    };
+  }
+
+  if (!snapshot.drawerId) {
+    return failure("WRONG_PHASE", "Drawing round has no active drawer.");
+  }
+
+  const drawerId = snapshot.drawerId;
+  const players = await readRoomPlayers(snapshot.roomCode);
+  const connectedGuessers = players.filter(
+    (player) => player.id !== drawerId && player.isConnected,
+  );
+  const allGuessed =
+    connectedGuessers.length > 0 &&
+    connectedGuessers.every((player) => player.hasGuessed);
+  const now = input.now ?? Date.now();
+  const reason: RoundEndReason =
+    input.reason ?? (allGuessed ? "all_guessed" : "time_up");
+
+  if (
+    reason === "time_up" &&
+    snapshot.endsAt !== null &&
+    now < snapshot.endsAt
+  ) {
+    return {
+      ok: true,
+      action: "noop",
+      roomCode: snapshot.roomCode,
+      endsAt: snapshot.endsAt,
+    };
+  }
+
+  const correctGuesserIds = new Set(
+    players
+      .filter(
+        (player) =>
+          player.id !== drawerId && player.hasGuessed,
+      )
+      .map((player) => player.id),
+  );
+  const drawerBonus =
+    correctGuesserIds.size * DRAWER_BONUS_PER_GUESSER;
+  const summaryDurationMs = resolveRoundSummaryDurationMs(
+    input.summaryDurationMs,
+  );
+  const endsAt = now + summaryDurationMs;
+  const transition = await transitionRoomState({
+    roomCode: snapshot.roomCode,
+    expectedPhase: "drawing",
+    expectedTurnSeq: snapshot.turnSeq,
+    nextPhase: "round_summary",
+    endsAt,
+    nextHintAt: null,
+    fields: {
+      revealedIndexes: "[]",
+      hintSchedule: "[]",
+    },
+    ownerPodId: input.ownerPodId,
+  });
+
+  if (!transition.ok) {
+    return mapTransitionFailure(
+      transition.code,
+      snapshot.roomCode,
+      snapshot.endsAt,
+    );
+  }
+
+  const redis = getRedis();
+  const scoresKey = roomScoresKey(snapshot.roomCode);
+  const results: RoundSummary["results"] = [];
+
+  for (const player of players) {
+    let pointsGained = 0;
+
+    if (player.id === drawerId) {
+      pointsGained = drawerBonus;
+    } else if (correctGuesserIds.has(player.id)) {
+      pointsGained = GUESSER_ROUND_POINTS;
+    }
+
+    const rawScore = await redis.zincrby(
+      scoresKey,
+      pointsGained,
+      player.id,
+    );
+    const totalScore = Math.max(0, Math.trunc(Number(rawScore) || 0));
+
+    results.push({
+      playerId: player.id,
+      name: player.name,
+      pointsGained,
+      totalScore,
+    });
+  }
+
+  const summary: RoundSummary = {
+    round: snapshot.round,
+    word: snapshot.secretWord,
+    drawerId,
+    reason,
+    results,
+  };
+
+  await publishPhaseChanged(snapshot.roomCode, {
+    type: "phase:changed",
+    phase: "round_summary",
+    round: snapshot.round,
+    totalRounds: snapshot.totalRounds,
+    drawerId,
+    phaseEndsAt: endsAt,
+    wordHint: null,
+  });
+  await publishRoundSummary(snapshot.roomCode, summary);
+
+  return {
+    ok: true,
+    action: "round_ended",
+    roomCode: snapshot.roomCode,
+    endsAt,
+    turnSeq: transition.turnSeq,
+    round: snapshot.round,
+    drawerId,
+    word: snapshot.secretWord,
+    summary,
+    drawerBonus,
+  };
+}
+
+/**
+ * Advance from the brief round summary screen to the next choosing turn.
+ * Wraps to the next round after the last connected drawer in turn order.
+ */
+export async function handleRoundSummaryTimerDue(
+  input: RoundSummaryTimerDueInput,
+): Promise<GameEngineResult> {
+  const snapshot = await readRoomGameState(input.roomCode);
+
+  if (!snapshot) {
+    return roomNotFound();
+  }
+
+  if (snapshot.phase !== "round_summary") {
+    return {
+      ok: true,
+      action: "noop",
+      roomCode: snapshot.roomCode,
+      endsAt: snapshot.endsAt,
+    };
+  }
+
+  const now = input.now ?? Date.now();
+
+  if (snapshot.endsAt === null || snapshot.endsAt > now) {
+    return {
+      ok: true,
+      action: "noop",
+      roomCode: snapshot.roomCode,
+      endsAt: snapshot.endsAt,
+    };
+  }
+
+  const storedTurnOrder = await readRoomTurnOrder(snapshot.roomCode);
+  const turnOrder = [...storedTurnOrder];
+
+  for (const playerId of snapshot.connectedPlayerIds) {
+    if (!turnOrder.includes(playerId)) {
+      turnOrder.push(playerId);
+    }
+  }
+
+  const connectedSet = new Set(snapshot.connectedPlayerIds);
+  const currentIndex = snapshot.drawerId
+    ? turnOrder.indexOf(snapshot.drawerId)
+    : -1;
+  const hasNextInRound = turnOrder.some(
+    (playerId, index) =>
+      index > currentIndex && connectedSet.has(playerId),
+  );
+  const baseRound = Math.max(1, snapshot.round);
+  const nextRound = hasNextInRound ? baseRound : baseRound + 1;
+
+  return startChoosingFromSnapshot(snapshot, {
+    expectedPhase: "round_summary",
+    round: nextRound,
+    action: "choosing_started",
+    now,
+    choiceDeadlineMs: resolveChoiceDeadlineMs(input.choiceDeadlineMs),
+    ownerPodId: input.ownerPodId,
+  });
+}
+
+/**
  * Re-evaluate lobby admission/countdown state.
  *
  * Call after join/leave/disconnect changes so public rooms arm or cancel their
@@ -1316,16 +1647,36 @@ export async function handleGameStart(
   });
 }
 
-/** Dispatch timer coordinator callbacks for lobby, choosing, and drawing phases. */
+/** Dispatch timer coordinator callbacks for all timed game phases. */
 export async function handleRoomTimerDue(
   context: TimerCoordinatorRoomContext,
 ): Promise<GameEngineResult> {
-  if (context.state.phase === "drawing" && context.due.includes("hint")) {
-    return handleDrawingHintDue({
-      roomCode: context.roomCode,
-      now: context.now,
-      ownerPodId: context.podId,
-    });
+  if (context.state.phase === "drawing") {
+    if (context.due.includes("phase")) {
+      return handleRoundEnd({
+        roomCode: context.roomCode,
+        now: context.now,
+        ownerPodId: context.podId,
+      });
+    }
+
+    if (context.due.includes("hint")) {
+      return handleDrawingHintDue({
+        roomCode: context.roomCode,
+        now: context.now,
+        ownerPodId: context.podId,
+      });
+    }
+  }
+
+  if (context.state.phase === "round_summary") {
+    if (context.due.includes("phase")) {
+      return handleRoundSummaryTimerDue({
+        roomCode: context.roomCode,
+        now: context.now,
+        ownerPodId: context.podId,
+      });
+    }
   }
 
   if (!context.due.includes("phase")) {
