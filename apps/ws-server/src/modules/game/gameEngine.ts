@@ -1,21 +1,34 @@
 import { randomInt } from "node:crypto";
-import type { ErrorCode, GamePhase, PlayerId, RoomCode } from "@doodly/shared";
+import type {
+  ErrorCode,
+  GamePhase,
+  PlayerId,
+  RoomCode,
+  ServerEvent,
+} from "@doodly/shared";
 import {
   getRedis,
   normalizeRoomCode,
+  publishRoomEvent,
   roomMetaKey,
   roomPlayersKey,
 } from "@doodly/redis";
+import { getSocketByPlayer } from "../../ws/registry";
+import { sendEvent } from "../../ws/send";
 import {
   transitionRoomState,
   type TimerCoordinatorRoomContext,
 } from "./timerLease";
+import { markWordUsed, pickWordChoices } from "./wordBank";
 
 /** Minimum connected players required before a match can start. */
 export const MIN_PLAYERS_TO_START = 2;
 
 /** Public lobby countdown before auto-starting a match (~7s). */
 export const DEFAULT_LOBBY_COUNTDOWN_MS = 7_000;
+
+/** Deadline for the drawer to choose one of the offered words (~12s). */
+export const DEFAULT_CHOICE_DEADLINE_MS = 12_000;
 
 const GAME_PHASES: readonly GamePhase[] = [
   "lobby",
@@ -44,7 +57,11 @@ export type RoomGameState = {
 
 export type GameEngineErrorCode = Extract<
   ErrorCode,
-  "ROOM_NOT_FOUND" | "NOT_HOST" | "WRONG_PHASE"
+  | "ROOM_NOT_FOUND"
+  | "NOT_HOST"
+  | "WRONG_PHASE"
+  | "NOT_DRAWER"
+  | "INVALID_WORD"
 >;
 
 export type GameEngineFailure = {
@@ -60,7 +77,10 @@ export type GameEngineAction =
   | "countdown_started"
   | "countdown_active"
   | "countdown_cancelled"
-  | "started";
+  | "started"
+  | "choosing_started"
+  | "word_picked"
+  | "auto_picked";
 
 export type GameEngineResult =
   | {
@@ -71,6 +91,8 @@ export type GameEngineResult =
       turnSeq?: number;
       round?: number;
       drawerId?: PlayerId | null;
+      wordChoices?: string[];
+      word?: string;
     }
   | GameEngineFailure;
 
@@ -79,6 +101,8 @@ export type SyncLobbyInput = {
   now?: number;
   /** Override the public lobby countdown duration. */
   countdownMs?: number;
+  /** Override the choosing-phase selection deadline. */
+  choiceDeadlineMs?: number;
   /** Lease owner when invoked by the timer coordinator. */
   ownerPodId?: string;
 };
@@ -86,6 +110,7 @@ export type SyncLobbyInput = {
 export type LobbyTimerDueInput = {
   roomCode: string;
   now?: number;
+  choiceDeadlineMs?: number;
   ownerPodId?: string;
 };
 
@@ -93,6 +118,29 @@ export type GameStartInput = {
   roomCode: string;
   /** Player id sending GAME_START; must match the room host. */
   senderId: PlayerId;
+  now?: number;
+  choiceDeadlineMs?: number;
+};
+
+export type BeginChoosingTurnInput = {
+  roomCode: string;
+  now?: number;
+  choiceDeadlineMs?: number;
+  ownerPodId?: string;
+};
+
+export type WordPickInput = {
+  roomCode: string;
+  /** Player id sending WORD_PICK; must match the active drawer. */
+  senderId: PlayerId;
+  word: string;
+  ownerPodId?: string;
+};
+
+export type ChoosingTimerDueInput = {
+  roomCode: string;
+  now?: number;
+  ownerPodId?: string;
 };
 
 function failure(
@@ -181,12 +229,113 @@ function resolveCountdownMs(countdownMs?: number): number {
   return Math.trunc(resolved);
 }
 
-function selectDrawer(connectedPlayerIds: readonly PlayerId[]): PlayerId {
-  if (connectedPlayerIds.length === 0) {
-    throw new Error("Cannot choose a drawer without connected players.");
+function resolveChoiceDeadlineMs(choiceDeadlineMs?: number): number {
+  const resolved = choiceDeadlineMs ?? DEFAULT_CHOICE_DEADLINE_MS;
+
+  if (!Number.isFinite(resolved) || resolved <= 0) {
+    throw new Error(
+      "Word selection deadline must be a positive number of milliseconds.",
+    );
   }
 
-  return connectedPlayerIds[randomInt(connectedPlayerIds.length)];
+  return Math.trunc(resolved);
+}
+
+function parsePlayerIdList(raw: string | null): PlayerId[] {
+  if (!raw) {
+    return [];
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed.filter(
+      (value): value is PlayerId =>
+        typeof value === "string" && value.length > 0,
+    );
+  } catch {
+    return [];
+  }
+}
+
+function parseWordList(raw: string | null): string[] {
+  if (!raw) {
+    return [];
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed.filter(
+      (value): value is string => typeof value === "string" && value.length > 0,
+    );
+  } catch {
+    return [];
+  }
+}
+
+async function readRoomTurnOrder(roomCode: RoomCode): Promise<PlayerId[]> {
+  const [raw] = await getRedis().hmget(roomMetaKey(roomCode), "turnOrder");
+  return parsePlayerIdList(raw);
+}
+
+async function readRoomWordChoices(roomCode: RoomCode): Promise<string[]> {
+  const [raw] = await getRedis().hmget(roomMetaKey(roomCode), "wordChoices");
+  return parseWordList(raw);
+}
+
+/**
+ * Pick the next connected drawer in turn order, skipping disconnected players.
+ *
+ * When `currentDrawerId` is null (match start) the first connected player is
+ * selected. Otherwise scanning resumes after the current drawer and wraps.
+ * Newly connected players not yet in the stored order are appended.
+ */
+function selectNextDrawer(
+  snapshot: RoomGameState,
+  storedTurnOrder: readonly PlayerId[],
+): { drawerId: PlayerId; turnOrder: PlayerId[] } | null {
+  const connected = snapshot.connectedPlayerIds;
+
+  if (connected.length === 0) {
+    return null;
+  }
+
+  const connectedSet = new Set(connected);
+  const turnOrder = [...storedTurnOrder];
+
+  for (const playerId of connected) {
+    if (!turnOrder.includes(playerId)) {
+      turnOrder.push(playerId);
+    }
+  }
+
+  if (turnOrder.length === 0) {
+    return null;
+  }
+
+  const currentIndex = snapshot.drawerId
+    ? turnOrder.indexOf(snapshot.drawerId)
+    : -1;
+  const startIndex = currentIndex >= 0 ? currentIndex + 1 : 0;
+
+  for (let offset = 0; offset < turnOrder.length; offset += 1) {
+    const candidate = turnOrder[(startIndex + offset) % turnOrder.length];
+
+    if (connectedSet.has(candidate)) {
+      return { drawerId: candidate, turnOrder };
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -288,22 +437,82 @@ async function cancelLobbyCountdown(
   };
 }
 
-async function startGameFromLobby(
+type TargetedRoomEnvelope = {
+  type: "targeted";
+  event: ServerEvent;
+  targetPlayerId: PlayerId;
+};
+
+async function deliverWordChoices(
+  roomCode: RoomCode,
+  drawerId: PlayerId,
+  words: string[],
+): Promise<void> {
+  const event: ServerEvent = { type: "word:choices", words };
+  const localSocket = getSocketByPlayer(drawerId);
+
+  if (localSocket) {
+    const outcome = sendEvent(localSocket.ws, event);
+
+    if (outcome === "sent") {
+      return;
+    }
+  }
+
+  const envelope: TargetedRoomEnvelope = {
+    type: "targeted",
+    event,
+    targetPlayerId: drawerId,
+  };
+
+  try {
+    await publishRoomEvent(roomCode, envelope);
+  } catch (error) {
+    console.error(
+      `[game] Failed to deliver word choices for room ${roomCode}`,
+      error,
+    );
+  }
+}
+
+type StartChoosingOptions = {
+  expectedPhase: GamePhase;
+  round: number;
+  action: "started" | "choosing_started";
+  now: number;
+  choiceDeadlineMs: number;
+  ownerPodId?: string;
+};
+
+async function startChoosingFromSnapshot(
   snapshot: RoomGameState,
-  options: { ownerPodId?: string } = {},
+  options: StartChoosingOptions,
 ): Promise<GameEngineResult> {
-  const drawerId = selectDrawer(snapshot.connectedPlayerIds);
+  const storedTurnOrder = await readRoomTurnOrder(snapshot.roomCode);
+  const selection = selectNextDrawer(snapshot, storedTurnOrder);
+
+  if (!selection) {
+    return failure(
+      "WRONG_PHASE",
+      "At least one connected player is required to start choosing.",
+    );
+  }
+
+  const wordChoices = await pickWordChoices({ roomCode: snapshot.roomCode });
+  const endsAt = options.now + options.choiceDeadlineMs;
   const transition = await transitionRoomState({
     roomCode: snapshot.roomCode,
-    expectedPhase: "lobby",
+    expectedPhase: options.expectedPhase,
     expectedTurnSeq: snapshot.turnSeq,
     nextPhase: "choosing",
-    endsAt: null,
+    endsAt,
     nextHintAt: null,
     fields: {
-      round: 1,
-      drawerId,
+      round: options.round,
+      drawerId: selection.drawerId,
       secretWord: "",
+      wordChoices: JSON.stringify(wordChoices),
+      turnOrder: JSON.stringify(selection.turnOrder),
     },
     ownerPodId: options.ownerPodId,
   });
@@ -316,14 +525,222 @@ async function startGameFromLobby(
     );
   }
 
+  await deliverWordChoices(
+    snapshot.roomCode,
+    selection.drawerId,
+    wordChoices,
+  );
+
   return {
     ok: true,
+    action: options.action,
+    roomCode: snapshot.roomCode,
+    endsAt,
+    turnSeq: transition.turnSeq,
+    round: options.round,
+    drawerId: selection.drawerId,
+    wordChoices,
+  };
+}
+
+async function startGameFromLobby(
+  snapshot: RoomGameState,
+  options: {
+    ownerPodId?: string;
+    now?: number;
+    choiceDeadlineMs?: number;
+  } = {},
+): Promise<GameEngineResult> {
+  return startChoosingFromSnapshot(snapshot, {
+    expectedPhase: "lobby",
+    round: 1,
     action: "started",
+    now: options.now ?? Date.now(),
+    choiceDeadlineMs: resolveChoiceDeadlineMs(options.choiceDeadlineMs),
+    ownerPodId: options.ownerPodId,
+  });
+}
+
+/**
+ * Advance the turn order into a new choosing phase.
+ *
+ * Used after round summaries (and safe to call from the lobby) to select the
+ * next connected drawer, sample fresh word choices, and start the selection
+ * deadline.
+ */
+export async function beginChoosingTurn(
+  input: BeginChoosingTurnInput,
+): Promise<GameEngineResult> {
+  const snapshot = await readRoomGameState(input.roomCode);
+
+  if (!snapshot) {
+    return roomNotFound();
+  }
+
+  if (snapshot.phase !== "lobby" && snapshot.phase !== "round_summary") {
+    return failure(
+      "WRONG_PHASE",
+      "Choosing can only start from the lobby or round summary.",
+    );
+  }
+
+  return startChoosingFromSnapshot(snapshot, {
+    expectedPhase: snapshot.phase,
+    round: snapshot.phase === "lobby" ? 1 : Math.max(1, snapshot.round),
+    action: "choosing_started",
+    now: input.now ?? Date.now(),
+    choiceDeadlineMs: resolveChoiceDeadlineMs(input.choiceDeadlineMs),
+    ownerPodId: input.ownerPodId,
+  });
+}
+
+/**
+ * Handle the drawer's WORD_PICK action. The chosen word must be one of the
+ * server-issued choices. On success the room moves to the drawing phase, the
+ * chosen word is stored as the secret, and it is recorded as used.
+ */
+export async function handleWordPick(
+  input: WordPickInput,
+): Promise<GameEngineResult> {
+  const snapshot = await readRoomGameState(input.roomCode);
+
+  if (!snapshot) {
+    return roomNotFound();
+  }
+
+  if (snapshot.phase !== "choosing") {
+    return failure("WRONG_PHASE", "Words can only be picked while choosing.");
+  }
+
+  if (snapshot.drawerId !== input.senderId) {
+    return failure("NOT_DRAWER", "Only the active drawer can pick a word.");
+  }
+
+  const choices = await readRoomWordChoices(snapshot.roomCode);
+  const word = input.word.trim().toLowerCase();
+
+  if (!word || !choices.includes(word)) {
+    return failure("INVALID_WORD", "Choose one of the offered words.");
+  }
+
+  const transition = await transitionRoomState({
+    roomCode: snapshot.roomCode,
+    expectedPhase: "choosing",
+    expectedTurnSeq: snapshot.turnSeq,
+    nextPhase: "drawing",
+    endsAt: null,
+    nextHintAt: null,
+    fields: {
+      secretWord: word,
+      wordChoices: "",
+    },
+    ownerPodId: input.ownerPodId,
+  });
+
+  if (!transition.ok) {
+    return mapTransitionFailure(
+      transition.code,
+      snapshot.roomCode,
+      snapshot.endsAt,
+    );
+  }
+
+  await markWordUsed({ roomCode: snapshot.roomCode, word });
+
+  return {
+    ok: true,
+    action: "word_picked",
     roomCode: snapshot.roomCode,
     endsAt: null,
     turnSeq: transition.turnSeq,
-    round: 1,
-    drawerId,
+    round: snapshot.round,
+    drawerId: snapshot.drawerId,
+    word,
+  };
+}
+
+/**
+ * Auto-pick a server-side word when the choosing deadline expires so a room
+ * cannot stall waiting for an absent or slow drawer.
+ */
+export async function handleChoosingTimerDue(
+  input: ChoosingTimerDueInput,
+): Promise<GameEngineResult> {
+  const snapshot = await readRoomGameState(input.roomCode);
+
+  if (!snapshot) {
+    return roomNotFound();
+  }
+
+  if (snapshot.phase !== "choosing") {
+    return {
+      ok: true,
+      action: "noop",
+      roomCode: snapshot.roomCode,
+      endsAt: snapshot.endsAt,
+    };
+  }
+
+  if (snapshot.endsAt === null) {
+    return {
+      ok: true,
+      action: "noop",
+      roomCode: snapshot.roomCode,
+      endsAt: null,
+    };
+  }
+
+  const now = input.now ?? Date.now();
+
+  if (snapshot.endsAt > now) {
+    return {
+      ok: true,
+      action: "noop",
+      roomCode: snapshot.roomCode,
+      endsAt: snapshot.endsAt,
+    };
+  }
+
+  let choices = await readRoomWordChoices(snapshot.roomCode);
+
+  if (choices.length === 0) {
+    choices = await pickWordChoices({ roomCode: snapshot.roomCode });
+  }
+
+  const word = choices[randomInt(choices.length)];
+  const transition = await transitionRoomState({
+    roomCode: snapshot.roomCode,
+    expectedPhase: "choosing",
+    expectedTurnSeq: snapshot.turnSeq,
+    nextPhase: "drawing",
+    endsAt: null,
+    nextHintAt: null,
+    fields: {
+      secretWord: word,
+      wordChoices: "",
+    },
+    ownerPodId: input.ownerPodId,
+  });
+
+  if (!transition.ok) {
+    return mapTransitionFailure(
+      transition.code,
+      snapshot.roomCode,
+      snapshot.endsAt,
+    );
+  }
+
+  await markWordUsed({ roomCode: snapshot.roomCode, word });
+
+  return {
+    ok: true,
+    action: "auto_picked",
+    roomCode: snapshot.roomCode,
+    endsAt: null,
+    turnSeq: transition.turnSeq,
+    round: snapshot.round,
+    drawerId: snapshot.drawerId,
+    word,
   };
 }
 
@@ -420,6 +837,8 @@ export async function syncLobby(
   if (snapshot.endsAt <= now) {
     return startGameFromLobby(snapshot, {
       ownerPodId: input.ownerPodId,
+      now,
+      choiceDeadlineMs: input.choiceDeadlineMs,
     });
   }
 
@@ -509,6 +928,8 @@ export async function handleLobbyTimerDue(
 
   return startGameFromLobby(snapshot, {
     ownerPodId: input.ownerPodId,
+    now,
+    choiceDeadlineMs: input.choiceDeadlineMs,
   });
 }
 
@@ -541,10 +962,13 @@ export async function handleGameStart(
     );
   }
 
-  return startGameFromLobby(snapshot);
+  return startGameFromLobby(snapshot, {
+    now: input.now,
+    choiceDeadlineMs: input.choiceDeadlineMs,
+  });
 }
 
-/** Dispatch timer coordinator callbacks for the lobby phase. */
+/** Dispatch timer coordinator callbacks for lobby and choosing phases. */
 export async function handleRoomTimerDue(
   context: TimerCoordinatorRoomContext,
 ): Promise<GameEngineResult> {
@@ -559,6 +983,14 @@ export async function handleRoomTimerDue(
 
   if (context.state.phase === "lobby") {
     return handleLobbyTimerDue({
+      roomCode: context.roomCode,
+      now: context.now,
+      ownerPodId: context.podId,
+    });
+  }
+
+  if (context.state.phase === "choosing") {
+    return handleChoosingTimerDue({
       roomCode: context.roomCode,
       now: context.now,
       ownerPodId: context.podId,
