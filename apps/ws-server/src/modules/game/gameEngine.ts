@@ -12,6 +12,7 @@ import {
   publishRoomEvent,
   roomMetaKey,
   roomPlayersKey,
+  roomStrokesKey,
 } from "@doodly/redis";
 import { getSocketByPlayer } from "../../ws/registry";
 import { sendEvent } from "../../ws/send";
@@ -29,6 +30,15 @@ export const DEFAULT_LOBBY_COUNTDOWN_MS = 7_000;
 
 /** Deadline for the drawer to choose one of the offered words (~12s). */
 export const DEFAULT_CHOICE_DEADLINE_MS = 12_000;
+
+/** Authoritative drawing round duration (~60s). */
+export const DEFAULT_DRAWING_DURATION_MS = 60_000;
+
+/** Progressive reveal fractions of the drawing round elapsed time. */
+export const DRAWING_HINT_REVEAL_RATIOS: readonly number[] = Object.freeze([
+  0.4,
+  0.7,
+]);
 
 const GAME_PHASES: readonly GamePhase[] = [
   "lobby",
@@ -80,7 +90,8 @@ export type GameEngineAction =
   | "started"
   | "choosing_started"
   | "word_picked"
-  | "auto_picked";
+  | "auto_picked"
+  | "hint_revealed";
 
 export type GameEngineResult =
   | {
@@ -93,6 +104,7 @@ export type GameEngineResult =
       drawerId?: PlayerId | null;
       wordChoices?: string[];
       word?: string;
+      wordHint?: string | null;
     }
   | GameEngineFailure;
 
@@ -134,10 +146,19 @@ export type WordPickInput = {
   /** Player id sending WORD_PICK; must match the active drawer. */
   senderId: PlayerId;
   word: string;
+  now?: number;
+  drawingDurationMs?: number;
   ownerPodId?: string;
 };
 
 export type ChoosingTimerDueInput = {
+  roomCode: string;
+  now?: number;
+  drawingDurationMs?: number;
+  ownerPodId?: string;
+};
+
+export type DrawingHintDueInput = {
   roomCode: string;
   now?: number;
   ownerPodId?: string;
@@ -241,6 +262,18 @@ function resolveChoiceDeadlineMs(choiceDeadlineMs?: number): number {
   return Math.trunc(resolved);
 }
 
+function resolveDrawingDurationMs(drawingDurationMs?: number): number {
+  const resolved = drawingDurationMs ?? DEFAULT_DRAWING_DURATION_MS;
+
+  if (!Number.isFinite(resolved) || resolved <= 0) {
+    throw new Error(
+      "Drawing duration must be a positive number of milliseconds.",
+    );
+  }
+
+  return Math.trunc(resolved);
+}
+
 function parsePlayerIdList(raw: string | null): PlayerId[] {
   if (!raw) {
     return [];
@@ -290,6 +323,86 @@ async function readRoomTurnOrder(roomCode: RoomCode): Promise<PlayerId[]> {
 async function readRoomWordChoices(roomCode: RoomCode): Promise<string[]> {
   const [raw] = await getRedis().hmget(roomMetaKey(roomCode), "wordChoices");
   return parseWordList(raw);
+}
+
+function parseNumberList(raw: string | null): number[] {
+  if (!raw) {
+    return [];
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed.filter(
+      (value): value is number =>
+        typeof value === "number" &&
+        Number.isInteger(value) &&
+        value >= 0,
+    );
+  } catch {
+    return [];
+  }
+}
+
+async function readDrawingHintState(
+  roomCode: RoomCode,
+): Promise<{ revealedIndexes: number[]; hintSchedule: number[] }> {
+  const [revealedRaw, scheduleRaw] = await getRedis().hmget(
+    roomMetaKey(roomCode),
+    "revealedIndexes",
+    "hintSchedule",
+  );
+
+  return {
+    revealedIndexes: parseNumberList(revealedRaw),
+    hintSchedule: parseNumberList(scheduleRaw),
+  };
+}
+
+function isMaskableLetter(char: string): boolean {
+  return /[a-z]/i.test(char);
+}
+
+/**
+ * Build the public masked word hint, e.g. "cat" -> "_ _ _".
+ * Spaces and hyphens are preserved, and revealed letter positions show their
+ * actual character.
+ */
+export function buildWordHint(
+  word: string,
+  revealedIndexes: readonly number[] = [],
+): string {
+  const revealed = new Set(revealedIndexes);
+
+  return [...word]
+    .map((char, index) => {
+      if (!isMaskableLetter(char)) {
+        return char;
+      }
+
+      return revealed.has(index) ? char : "_";
+    })
+    .join(" ");
+}
+
+function getUnrevealedLetterIndexes(
+  word: string,
+  revealedIndexes: readonly number[],
+): number[] {
+  const revealed = new Set(revealedIndexes);
+  const indexes: number[] = [];
+
+  for (let index = 0; index < word.length; index += 1) {
+    if (isMaskableLetter(word[index]) && !revealed.has(index)) {
+      indexes.push(index);
+    }
+  }
+
+  return indexes;
 }
 
 /**
@@ -475,6 +588,157 @@ async function deliverWordChoices(
   }
 }
 
+type BroadcastRoomEnvelope = {
+  type: "broadcast";
+  event: ServerEvent;
+};
+
+async function publishPhaseChanged(
+  roomCode: RoomCode,
+  event: Extract<ServerEvent, { type: "phase:changed" }>,
+): Promise<void> {
+  const envelope: BroadcastRoomEnvelope = { type: "broadcast", event };
+
+  try {
+    await publishRoomEvent(roomCode, envelope);
+  } catch (error) {
+    console.error(
+      `[game] Failed to publish phase change for room ${roomCode}`,
+      error,
+    );
+  }
+}
+
+async function resetDrawingRound(roomCode: RoomCode): Promise<void> {
+  const redis = getRedis();
+  const playersKey = roomPlayersKey(roomCode);
+  const rawPlayers = await redis.hgetall(playersKey);
+  const entries: Array<[string, string]> = Array.isArray(rawPlayers)
+    ? rawPlayers.reduce<Array<[string, string]>>((pairs, value, index, all) => {
+        if (index % 2 === 0 && typeof all[index + 1] === "string") {
+          pairs.push([String(value), String(all[index + 1])]);
+        }
+        return pairs;
+      }, [])
+    : Object.entries(rawPlayers ?? {});
+
+  for (const [playerId, rawPlayer] of entries) {
+    let parsed: unknown;
+
+    try {
+      parsed = JSON.parse(rawPlayer);
+    } catch {
+      continue;
+    }
+
+    if (typeof parsed !== "object" || parsed === null) {
+      continue;
+    }
+
+    const player = parsed as { hasGuessed?: unknown };
+
+    if (player.hasGuessed === false) {
+      continue;
+    }
+
+    await redis.hset(
+      playersKey,
+      playerId,
+      JSON.stringify({ ...player, hasGuessed: false }),
+    );
+  }
+
+  await redis.del(roomStrokesKey(roomCode));
+}
+
+function buildDrawingHintSchedule(
+  startAt: number,
+  durationMs: number,
+  letterCount: number,
+): { nextHintAt: number | null; remainingHints: number[] } {
+  const maxReveals = Math.min(
+    DRAWING_HINT_REVEAL_RATIOS.length,
+    Math.max(0, letterCount - 1),
+  );
+  const hintTimes = DRAWING_HINT_REVEAL_RATIOS.slice(0, maxReveals).map(
+    (ratio) => startAt + Math.round(durationMs * ratio),
+  );
+
+  return {
+    nextHintAt: hintTimes[0] ?? null,
+    remainingHints: hintTimes.slice(1),
+  };
+}
+
+async function finishWordSelection(
+  snapshot: RoomGameState,
+  input: {
+    action: "word_picked" | "auto_picked";
+    word: string;
+    now: number;
+    drawingDurationMs?: number;
+    ownerPodId?: string;
+  },
+): Promise<GameEngineResult> {
+  const word = input.word;
+  const drawingDurationMs = resolveDrawingDurationMs(input.drawingDurationMs);
+  const endsAt = input.now + drawingDurationMs;
+  const letterCount = [...word].filter(isMaskableLetter).length;
+  const hintSchedule = buildDrawingHintSchedule(
+    input.now,
+    drawingDurationMs,
+    letterCount,
+  );
+  const wordHint = buildWordHint(word);
+  const transition = await transitionRoomState({
+    roomCode: snapshot.roomCode,
+    expectedPhase: "choosing",
+    expectedTurnSeq: snapshot.turnSeq,
+    nextPhase: "drawing",
+    endsAt,
+    nextHintAt: hintSchedule.nextHintAt,
+    fields: {
+      secretWord: word,
+      wordChoices: "",
+      revealedIndexes: "[]",
+      hintSchedule: JSON.stringify(hintSchedule.remainingHints),
+    },
+    ownerPodId: input.ownerPodId,
+  });
+
+  if (!transition.ok) {
+    return mapTransitionFailure(
+      transition.code,
+      snapshot.roomCode,
+      snapshot.endsAt,
+    );
+  }
+
+  await resetDrawingRound(snapshot.roomCode);
+  await markWordUsed({ roomCode: snapshot.roomCode, word });
+  await publishPhaseChanged(snapshot.roomCode, {
+    type: "phase:changed",
+    phase: "drawing",
+    round: snapshot.round,
+    totalRounds: snapshot.totalRounds,
+    drawerId: snapshot.drawerId,
+    phaseEndsAt: endsAt,
+    wordHint,
+  });
+
+  return {
+    ok: true,
+    action: input.action,
+    roomCode: snapshot.roomCode,
+    endsAt,
+    turnSeq: transition.turnSeq,
+    round: snapshot.round,
+    drawerId: snapshot.drawerId,
+    word,
+    wordHint,
+  };
+}
+
 type StartChoosingOptions = {
   expectedPhase: GamePhase;
   round: number;
@@ -623,40 +887,13 @@ export async function handleWordPick(
     return failure("INVALID_WORD", "Choose one of the offered words.");
   }
 
-  const transition = await transitionRoomState({
-    roomCode: snapshot.roomCode,
-    expectedPhase: "choosing",
-    expectedTurnSeq: snapshot.turnSeq,
-    nextPhase: "drawing",
-    endsAt: null,
-    nextHintAt: null,
-    fields: {
-      secretWord: word,
-      wordChoices: "",
-    },
+  return finishWordSelection(snapshot, {
+    action: "word_picked",
+    word,
+    now: input.now ?? Date.now(),
+    drawingDurationMs: input.drawingDurationMs,
     ownerPodId: input.ownerPodId,
   });
-
-  if (!transition.ok) {
-    return mapTransitionFailure(
-      transition.code,
-      snapshot.roomCode,
-      snapshot.endsAt,
-    );
-  }
-
-  await markWordUsed({ roomCode: snapshot.roomCode, word });
-
-  return {
-    ok: true,
-    action: "word_picked",
-    roomCode: snapshot.roomCode,
-    endsAt: null,
-    turnSeq: transition.turnSeq,
-    round: snapshot.round,
-    drawerId: snapshot.drawerId,
-    word,
-  };
 }
 
 /**
@@ -708,16 +945,118 @@ export async function handleChoosingTimerDue(
   }
 
   const word = choices[randomInt(choices.length)];
+
+  return finishWordSelection(snapshot, {
+    action: "auto_picked",
+    word,
+    now,
+    drawingDurationMs: input.drawingDurationMs,
+    ownerPodId: input.ownerPodId,
+  });
+}
+
+/**
+ * Handle a scheduled progressive letter reveal during the drawing phase.
+ * Reveals one random unrevealed letter and advances/clears the hint schedule
+ * without ever revealing the entire word.
+ */
+export async function handleDrawingHintDue(
+  input: DrawingHintDueInput,
+): Promise<GameEngineResult> {
+  const snapshot = await readRoomGameState(input.roomCode);
+
+  if (!snapshot) {
+    return roomNotFound();
+  }
+
+  if (snapshot.phase !== "drawing") {
+    return {
+      ok: true,
+      action: "noop",
+      roomCode: snapshot.roomCode,
+      endsAt: snapshot.endsAt,
+    };
+  }
+
+  if (snapshot.nextHintAt === null) {
+    return {
+      ok: true,
+      action: "noop",
+      roomCode: snapshot.roomCode,
+      endsAt: snapshot.endsAt,
+    };
+  }
+
+  const now = input.now ?? Date.now();
+
+  if (
+    snapshot.nextHintAt > now ||
+    (snapshot.endsAt !== null && now >= snapshot.endsAt)
+  ) {
+    return {
+      ok: true,
+      action: "noop",
+      roomCode: snapshot.roomCode,
+      endsAt: snapshot.endsAt,
+    };
+  }
+
+  const { revealedIndexes, hintSchedule } = await readDrawingHintState(
+    snapshot.roomCode,
+  );
+  const unrevealed = getUnrevealedLetterIndexes(
+    snapshot.secretWord,
+    revealedIndexes,
+  );
+  const remainingHints = hintSchedule.slice(1);
+  const nextHintAt = hintSchedule[0] ?? null;
+
+  if (unrevealed.length <= 1) {
+    if (nextHintAt !== null || hintSchedule.length > 0) {
+      const cleared = await transitionRoomState({
+        roomCode: snapshot.roomCode,
+        expectedPhase: "drawing",
+        expectedTurnSeq: snapshot.turnSeq,
+        nextPhase: "drawing",
+        endsAt: snapshot.endsAt,
+        nextHintAt: null,
+        fields: {
+          hintSchedule: "[]",
+        },
+        ownerPodId: input.ownerPodId,
+      });
+
+      if (!cleared.ok) {
+        return mapTransitionFailure(
+          cleared.code,
+          snapshot.roomCode,
+          snapshot.endsAt,
+        );
+      }
+    }
+
+    return {
+      ok: true,
+      action: "noop",
+      roomCode: snapshot.roomCode,
+      endsAt: snapshot.endsAt,
+    };
+  }
+
+  const revealIndex = unrevealed[randomInt(unrevealed.length)];
+  const nextRevealedIndexes = [...revealedIndexes, revealIndex].sort(
+    (a, b) => a - b,
+  );
   const transition = await transitionRoomState({
     roomCode: snapshot.roomCode,
-    expectedPhase: "choosing",
+    expectedPhase: "drawing",
     expectedTurnSeq: snapshot.turnSeq,
     nextPhase: "drawing",
-    endsAt: null,
-    nextHintAt: null,
+    endsAt: snapshot.endsAt,
+    nextHintAt,
     fields: {
-      secretWord: word,
-      wordChoices: "",
+      revealedIndexes: JSON.stringify(nextRevealedIndexes),
+      hintSchedule: JSON.stringify(remainingHints),
     },
     ownerPodId: input.ownerPodId,
   });
@@ -730,17 +1069,26 @@ export async function handleChoosingTimerDue(
     );
   }
 
-  await markWordUsed({ roomCode: snapshot.roomCode, word });
+  const wordHint = buildWordHint(snapshot.secretWord, nextRevealedIndexes);
+  await publishPhaseChanged(snapshot.roomCode, {
+    type: "phase:changed",
+    phase: "drawing",
+    round: snapshot.round,
+    totalRounds: snapshot.totalRounds,
+    drawerId: snapshot.drawerId,
+    phaseEndsAt: snapshot.endsAt,
+    wordHint,
+  });
 
   return {
     ok: true,
-    action: "auto_picked",
+    action: "hint_revealed",
     roomCode: snapshot.roomCode,
-    endsAt: null,
+    endsAt: snapshot.endsAt,
     turnSeq: transition.turnSeq,
     round: snapshot.round,
     drawerId: snapshot.drawerId,
-    word,
+    wordHint,
   };
 }
 
@@ -968,10 +1316,18 @@ export async function handleGameStart(
   });
 }
 
-/** Dispatch timer coordinator callbacks for lobby and choosing phases. */
+/** Dispatch timer coordinator callbacks for lobby, choosing, and drawing phases. */
 export async function handleRoomTimerDue(
   context: TimerCoordinatorRoomContext,
 ): Promise<GameEngineResult> {
+  if (context.state.phase === "drawing" && context.due.includes("hint")) {
+    return handleDrawingHintDue({
+      roomCode: context.roomCode,
+      now: context.now,
+      ownerPodId: context.podId,
+    });
+  }
+
   if (!context.due.includes("phase")) {
     return {
       ok: true,
