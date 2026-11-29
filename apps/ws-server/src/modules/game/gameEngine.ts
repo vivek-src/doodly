@@ -407,6 +407,8 @@ async function finishWordSelection(
       wordChoices: "",
       revealedIndexes: "[]",
       hintSchedule: JSON.stringify(hintSchedule.remainingHints),
+      drawingStartedAt: String(input.now),
+      drawingDurationMs: String(drawingDurationMs),
     },
     ownerPodId: input.ownerPodId,
   });

@@ -74,6 +74,8 @@ export type RoomPlayerSnapshot = {
   name: string;
   isConnected: boolean;
   hasGuessed: boolean;
+  /** Points already credited incrementally during the active round. */
+  roundScore?: number;
 };
 
 export type GameEngineErrorCode = Extract<
@@ -623,11 +625,19 @@ function parseRoomPlayers(values: readonly string[]): RoomPlayerSnapshot[] {
       name?: unknown;
       isConnected?: unknown;
       hasGuessed?: unknown;
+      roundScore?: unknown;
     };
 
     if (typeof player.id !== "string" || player.id.length === 0) {
       continue;
     }
+
+    const roundScore =
+      typeof player.roundScore === "number" &&
+      Number.isFinite(player.roundScore) &&
+      player.roundScore > 0
+        ? Math.trunc(player.roundScore)
+        : 0;
 
     players.push({
       id: player.id as PlayerId,
@@ -637,6 +647,7 @@ function parseRoomPlayers(values: readonly string[]): RoomPlayerSnapshot[] {
           : (player.id as string),
       isConnected: player.isConnected !== false,
       hasGuessed: player.hasGuessed === true,
+      ...(roundScore > 0 ? { roundScore } : {}),
     });
   }
 
@@ -745,16 +756,21 @@ export async function resetDrawingRound(roomCode: RoomCode): Promise<void> {
       continue;
     }
 
-    const player = parsed as { hasGuessed?: unknown };
+    const player = parsed as { hasGuessed?: unknown; roundScore?: unknown };
+    const hasRoundScore = "roundScore" in player || Number(player.roundScore) > 0;
 
-    if (player.hasGuessed === false) {
+    if (player.hasGuessed !== true && !(Number(player.roundScore) > 0)) {
       continue;
     }
 
     await redis.hset(
       playersKey,
       playerId,
-      JSON.stringify({ ...player, hasGuessed: false }),
+      JSON.stringify({
+        ...player,
+        hasGuessed: false,
+        ...(hasRoundScore ? { roundScore: 0 } : {}),
+      }),
     );
   }
 

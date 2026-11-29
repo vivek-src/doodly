@@ -6,6 +6,25 @@ export {
 } from "./word-bank";
 
 export {
+  DEFAULT_GUESS_DURATION_MS,
+  MAX_CHAT_MESSAGE_LENGTH,
+  MAX_GUESS_POINTS,
+  MIN_GUESS_POINTS,
+  calculateGuessPoints,
+  calculateTimeBasedGuessPoints,
+  containsSecretWord,
+  editDistance,
+  getCloseGuessMaxDistance,
+  isCloseGuess,
+  isCorrectGuess,
+  isExactGuess,
+  levenshteinDistance,
+  normalizeGuess,
+  normalizeGuessText,
+  type GuessPointsInput,
+} from "./gameLogic";
+
+export {
   ERROR_CODES,
   WORD_CHOICE_COUNT,
   canvasClearedEventSchema,
