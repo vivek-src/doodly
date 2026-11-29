@@ -297,7 +297,10 @@ export function materializeRoomSnapshot(
   const isDrawer = base.drawerId === recipientId;
   const isChoosing = base.phase === "choosing";
   const isDrawing = base.phase === "drawing";
-  const guesses = base.players.filter((player) => player.hasGuessed);
+  const visiblePlayers = base.players.filter(
+    (player) => player.isConnected || player.id === recipientId,
+  );
+  const guesses = visiblePlayers.filter((player) => player.hasGuessed);
   const wordHint =
     isDrawing && !isDrawer && base.secretWord
       ? buildWordHint(base.secretWord, base.revealedIndexes)
@@ -316,7 +319,9 @@ export function materializeRoomSnapshot(
     isPrivate: base.isPrivate,
     you: recipientId,
     hostId: base.hostId,
-    players: base.players.map(({ hasGuessed: _hasGuessed, ...player }) => player),
+    players: visiblePlayers.map(
+      ({ hasGuessed: _hasGuessed, ...player }) => player,
+    ),
     phase: base.phase,
     round: base.round,
     totalRounds: base.totalRounds,

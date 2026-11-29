@@ -86,6 +86,23 @@ export type MarkPlayerDisconnectedResult =
   | { ok: true; roomEmpty: boolean; remainingConnected: number }
   | { ok: false; code: "ROOM_NOT_FOUND" | "PLAYER_NOT_FOUND" };
 
+export type RemoveDisconnectedPlayerInput = {
+  roomCode: string;
+  playerId: PlayerId;
+};
+
+export type RemoveDisconnectedPlayerResult =
+  | {
+      ok: true;
+      roomEmpty: boolean;
+      remainingConnected: number;
+      removed: boolean;
+    }
+  | {
+      ok: false;
+      code: "ROOM_NOT_FOUND" | "PLAYER_NOT_FOUND" | "PLAYER_RECONNECTED";
+    };
+
 export type CleanupEmptyRoomResult =
   | { ok: true; roomEmpty: boolean; remainingConnected: number }
   | { ok: false; code: "ROOM_NOT_FOUND" };
@@ -383,6 +400,72 @@ end
 applyTtl({ metaKey, playersKey, scoresKey, strokesKey, usedWordsKey, ownerKey }, idleTtlSec)
 
 return { "OK", "ACTIVE", remaining }
+`;
+
+/**
+ * Grace-expiry hook for a single disconnected player: remove their seat only
+ * if they are still disconnected. If they reconnected in the meantime, keep
+ * the player record untouched.
+ *
+ * KEYS: meta, players, scores, strokes, usedWords, owner, rooms:open
+ * ARGV: roomCode, playerId, idleTtlSec, emptyTtlSec
+ */
+const REMOVE_DISCONNECTED_PLAYER_LUA = `${LUA_HELPERS}
+local metaKey = KEYS[1]
+local playersKey = KEYS[2]
+local scoresKey = KEYS[3]
+local strokesKey = KEYS[4]
+local usedWordsKey = KEYS[5]
+local ownerKey = KEYS[6]
+local openKey = KEYS[7]
+local roomCode = ARGV[1]
+local playerId = ARGV[2]
+local idleTtlSec = tonumber(ARGV[3])
+local emptyTtlSec = tonumber(ARGV[4])
+
+if redis.call("EXISTS", metaKey) == 0 then
+  redis.call("ZREM", openKey, roomCode)
+  return "NOT_FOUND"
+end
+
+local rawPlayer = redis.call("HGET", playersKey, playerId)
+
+if not rawPlayer then
+  return "PLAYER_NOT_FOUND"
+end
+
+local decoded, player = pcall(cjson.decode, rawPlayer)
+
+if decoded and type(player) == "table" and player.isConnected ~= false then
+  return "PLAYER_RECONNECTED"
+end
+
+local removed = redis.call("HDEL", playersKey, playerId)
+redis.call("ZREM", scoresKey, playerId)
+
+local remaining = countConnectedPlayers(playersKey)
+
+if remaining == 0 then
+  cleanupEmptyRoom(metaKey, playersKey, scoresKey, strokesKey, usedWordsKey, ownerKey, openKey, roomCode, emptyTtlSec)
+  return { "OK", "EMPTY", 0, removed }
+end
+
+local visibility = redis.call("HGET", metaKey, "visibility") or "public"
+
+if visibility == "public" then
+  local maxPlayers = tonumber(redis.call("HGET", metaKey, "maxPlayers")) or 12
+  if remaining >= maxPlayers then
+    redis.call("ZREM", openKey, roomCode)
+  else
+    redis.call("ZADD", openKey, remaining, roomCode)
+  end
+else
+  redis.call("ZREM", openKey, roomCode)
+end
+
+applyTtl({ metaKey, playersKey, scoresKey, strokesKey, usedWordsKey, ownerKey }, idleTtlSec)
+
+return { "OK", "ACTIVE", remaining, removed }
 `;
 
 /**
@@ -777,6 +860,51 @@ export async function markPlayerDisconnected(
 
   if (!parsed) {
     throw new Error("Unexpected disconnect result from Redis.");
+  }
+
+  return parsed;
+}
+
+/**
+ * Remove a player seat after the disconnect grace period, but only if the
+ * player is still marked disconnected in Redis.
+ */
+export async function removeDisconnectedPlayer(
+  input: RemoveDisconnectedPlayerInput,
+): Promise<RemoveDisconnectedPlayerResult> {
+  const roomCode = parseRoomCode(input.roomCode);
+
+  if (!roomCode) {
+    return { ok: false, code: "ROOM_NOT_FOUND" };
+  }
+
+  const redis = getRedis();
+  const result = await redis.eval(
+    REMOVE_DISCONNECTED_PLAYER_LUA,
+    7,
+    ...roomKeyArgs(roomCode),
+    roomCode,
+    input.playerId,
+    String(ROOM_IDLE_TTL_SEC),
+    String(ROOM_EMPTY_TTL_SEC),
+  );
+
+  if (result === "NOT_FOUND") {
+    return { ok: false, code: "ROOM_NOT_FOUND" };
+  }
+
+  if (result === "PLAYER_NOT_FOUND") {
+    return { ok: false, code: "PLAYER_NOT_FOUND" };
+  }
+
+  if (result === "PLAYER_RECONNECTED") {
+    return { ok: false, code: "PLAYER_RECONNECTED" };
+  }
+
+  const parsed = parseLeaveScriptResult(result);
+
+  if (!parsed) {
+    throw new Error("Unexpected remove disconnected player result from Redis.");
   }
 
   return parsed;

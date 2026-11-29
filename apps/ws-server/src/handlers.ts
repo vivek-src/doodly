@@ -26,6 +26,7 @@ import {
   leaveRoom,
   markPlayerDisconnected,
   quickJoinRoom,
+  removeDisconnectedPlayer,
 } from "./modules/rooms/roomManager.js";
 import { sendRoomSnapshots } from "./modules/rooms/roomSnapshot.js";
 import {
@@ -50,6 +51,14 @@ const emptyRoomCleanupTimers = new Map<
   RoomCode,
   ReturnType<typeof setTimeout>
 >();
+
+const disconnectedPlayerCleanupTimers = new Map<
+  string,
+  ReturnType<typeof setTimeout>
+>();
+
+/** How long a disconnected seat is kept before being removed from Redis. */
+const DISCONNECTED_PLAYER_GRACE_MS = 30_000;
 
 function logError(message: string, error: unknown): void {
   console.error(`[handlers] ${message}`, error);
@@ -97,6 +106,86 @@ function cancelEmptyRoomCleanup(roomCode: RoomCode): void {
   emptyRoomCleanupTimers.delete(roomCode);
 }
 
+function disconnectedCleanupKey(
+  roomCode: RoomCode,
+  playerId: PlayerId,
+): string {
+  return `${roomCode}:${playerId}`;
+}
+
+function cancelDisconnectedPlayerCleanup(
+  roomCode: RoomCode,
+  playerId: PlayerId,
+): void {
+  const key = disconnectedCleanupKey(roomCode, playerId);
+  const timer = disconnectedPlayerCleanupTimers.get(key);
+
+  if (!timer) {
+    return;
+  }
+
+  clearTimeout(timer);
+  disconnectedPlayerCleanupTimers.delete(key);
+}
+
+async function purgeDisconnectedPlayer(
+  roomCode: RoomCode,
+  playerId: PlayerId,
+): Promise<void> {
+  const result = await removeDisconnectedPlayer({ roomCode, playerId });
+
+  if (!result.ok || !result.removed) {
+    return;
+  }
+
+  await safeBroadcast(roomCode, {
+    type: "player:left",
+    playerId,
+    reason: "disconnected",
+  });
+
+  if (result.roomEmpty) {
+    scheduleEmptyRoomCleanup(roomCode);
+    return;
+  }
+
+  try {
+    await handlePlayerLeft({ roomCode });
+    await syncLobby({ roomCode });
+  } catch (error) {
+    logError(
+      `Failed to update room ${roomCode} after purging disconnected player ${playerId}`,
+      error,
+    );
+  }
+
+  await safeSnapshots(roomCode);
+}
+
+function scheduleDisconnectedPlayerCleanup(
+  roomCode: RoomCode,
+  playerId: PlayerId,
+): void {
+  const key = disconnectedCleanupKey(roomCode, playerId);
+
+  if (disconnectedPlayerCleanupTimers.has(key)) {
+    return;
+  }
+
+  const timer = setTimeout(() => {
+    disconnectedPlayerCleanupTimers.delete(key);
+    void purgeDisconnectedPlayer(roomCode, playerId).catch((error) => {
+      logError(
+        `Failed to purge disconnected player ${playerId} from room ${roomCode}`,
+        error,
+      );
+    });
+  }, DISCONNECTED_PLAYER_GRACE_MS);
+
+  timer.unref?.();
+  disconnectedPlayerCleanupTimers.set(key, timer);
+}
+
 async function safeSnapshots(roomCode: RoomCode): Promise<void> {
   try {
     await sendRoomSnapshots(roomCode);
@@ -124,6 +213,7 @@ async function leaveSession(clientId: string): Promise<boolean> {
     return false;
   }
 
+  cancelDisconnectedPlayerCleanup(session.roomCode, session.playerId);
   sessionsBySocketId.delete(clientId);
   detachSocketFromRoom(clientId);
   syncRoomSubscriptions();
@@ -428,6 +518,13 @@ export async function handleClientDisconnect(
     scheduleEmptyRoomCleanup(session.roomCode);
     return;
   }
+
+  scheduleDisconnectedPlayerCleanup(session.roomCode, session.playerId);
+  await safeBroadcast(session.roomCode, {
+    type: "player:left",
+    playerId: session.playerId,
+    reason: "disconnected",
+  });
 
   try {
     await handlePlayerLeft({ roomCode: session.roomCode });
