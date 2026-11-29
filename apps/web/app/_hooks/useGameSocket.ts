@@ -146,7 +146,10 @@ function applyServerEvent(
 ): GameSocketState {
   switch (event.type) {
     case "room:snapshot": {
-      const snapshot = event.snapshot;
+      const snapshot = {
+        ...event.snapshot,
+        players: event.snapshot.players.filter((player) => player.isConnected),
+      };
       const sameRoom = state.room?.roomCode === snapshot.roomCode;
       const keepSummary = sameRoom && snapshot.phase === "round_summary";
       const keepGameOver = sameRoom && snapshot.phase === "game_over";
