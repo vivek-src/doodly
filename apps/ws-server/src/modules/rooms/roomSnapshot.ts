@@ -193,7 +193,7 @@ function parsePlayers(
     });
   }
 
-  return players;
+  return players.sort((a, b) => b.score - a.score);
 }
 
 function parseStrokes(rawStrokes: string[]): StrokeEntry[] {

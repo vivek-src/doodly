@@ -409,7 +409,7 @@ export function RoomWindow({
       <div aria-hidden="true" className="paper-grid pointer-events-none fixed inset-0 -z-10" />
 
       <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 py-5 sm:px-8 sm:py-7 lg:px-10">
-        <SiteHeader compact />
+        <SiteHeader compact onLogoClick={onLeave} />
 
         <section
           aria-label={`Room ${roomCode} drawing window`}
@@ -721,7 +721,7 @@ export function RoomWindow({
                             ? "Waiting for another doodler to join…"
                             : room.isPrivate
                               ? "Everyone's here. The host can start the game."
-                              : "The round starts automatically in a moment."}
+                              : "Starting the game…"}
                         </p>
                         {isHost ? (
                           <button

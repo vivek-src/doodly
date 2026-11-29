@@ -129,6 +129,10 @@ function splitStrokeForFrames(stroke: Stroke): Stroke[] {
   return chunks;
 }
 
+function sortPlayersByScore<T extends { score: number }>(players: T[]): T[] {
+  return [...players].sort((a, b) => b.score - a.score);
+}
+
 function withRoom(
   state: GameSocketState,
   update: (room: RoomSnapshot) => RoomSnapshot,
@@ -148,7 +152,9 @@ function applyServerEvent(
     case "room:snapshot": {
       const snapshot = {
         ...event.snapshot,
-        players: event.snapshot.players.filter((player) => player.isConnected),
+        players: sortPlayersByScore(
+          event.snapshot.players.filter((player) => player.isConnected),
+        ),
       };
       const sameRoom = state.room?.roomCode === snapshot.roomCode;
       const keepSummary = sameRoom && snapshot.phase === "round_summary";
@@ -176,7 +182,7 @@ function applyServerEvent(
             )
           : [...room.players, event.player];
 
-        return { ...room, players };
+        return { ...room, players: sortPlayersByScore(players) };
       });
 
     case "player:left":
@@ -298,10 +304,12 @@ function applyServerEvent(
         room: state.room
           ? {
               ...state.room,
-              players: state.room.players.map((player) => {
-                const score = scores.get(player.id);
-                return score === undefined ? player : { ...player, score };
-              }),
+              players: sortPlayersByScore(
+                state.room.players.map((player) => {
+                  const score = scores.get(player.id);
+                  return score === undefined ? player : { ...player, score };
+                }),
+              ),
             }
           : null,
       };
@@ -320,10 +328,12 @@ function applyServerEvent(
           ? {
               ...state.room,
               phase: "game_over",
-              players: state.room.players.map((player) => {
-                const score = scores.get(player.id);
-                return score === undefined ? player : { ...player, score };
-              }),
+              players: sortPlayersByScore(
+                state.room.players.map((player) => {
+                  const score = scores.get(player.id);
+                  return score === undefined ? player : { ...player, score };
+                }),
+              ),
             }
           : null,
       };

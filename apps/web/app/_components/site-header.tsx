@@ -1,9 +1,15 @@
 import { Logo } from "./logo";
 
-export function SiteHeader({ compact = false }: { compact?: boolean }) {
+export function SiteHeader({
+  compact = false,
+  onLogoClick,
+}: {
+  compact?: boolean;
+  onLogoClick?: () => void;
+}) {
   return (
     <header className="flex items-center justify-between gap-4">
-      <Logo compact={compact} />
+      <Logo compact={compact} onLogoClick={onLogoClick} />
       <p className="hidden items-center gap-2 rounded-full border-2 border-ink bg-card px-3.5 py-1.5 font-display text-xs font-bold shadow-[3px_3px_0_0_var(--ink)] sm:inline-flex">
         <span
           aria-hidden="true"
