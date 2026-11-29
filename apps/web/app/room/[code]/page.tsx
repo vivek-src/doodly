@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { RoomWindow } from "../../_components/room-window";
+import { RoomClient } from "../../_components/room-client";
 
 export const metadata: Metadata = {
   title: "Room | Doodly",
@@ -9,8 +9,7 @@ export const metadata: Metadata = {
 export const instant = false;
 
 function formatRoomCode(raw: string): string {
-  const cleaned = raw.replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toUpperCase();
-  return cleaned || "7K2P";
+  return raw.replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toUpperCase();
 }
 
 export default async function RoomCodePage({
@@ -19,5 +18,7 @@ export default async function RoomCodePage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
-  return <RoomWindow roomCode={formatRoomCode(code)} />;
+  const roomCode = formatRoomCode(code);
+
+  return <RoomClient roomCode={roomCode || undefined} />;
 }

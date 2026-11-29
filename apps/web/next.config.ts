@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import path from "node:path";
 
 const nextConfig: NextConfig = {
+  transpilePackages: ["@doodly/shared"],
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../../"),
   // Uncomment once apps/web imports @skribbl/db or @skribbl/redis in server routes:

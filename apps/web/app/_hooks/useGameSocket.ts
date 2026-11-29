@@ -1,0 +1,719 @@
+"use client";
+
+import {
+  clientActionSchema,
+  serverEventSchema,
+  type ClientAction,
+  type ErrorCode,
+  type GameOver,
+  type RoomSnapshot,
+  type RoundSummary,
+  type ServerEvent,
+  type Stroke,
+  type StrokeEntry,
+} from "@doodly/shared";
+import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { resolveWebSocketUrl } from "../_lib/ws-url";
+
+export type ConnectionStatus =
+  | "idle"
+  | "connecting"
+  | "connected"
+  | "disconnected"
+  | "error";
+
+export type GameSocketError = {
+  code: ErrorCode;
+  message: string;
+};
+
+export type GameSocketState = {
+  status: ConnectionStatus;
+  connectionError: string | null;
+  room: RoomSnapshot | null;
+  wordChoices: string[] | null;
+  drawerWord: string | null;
+  roundSummary: RoundSummary | null;
+  gameOver: GameOver | null;
+  error: GameSocketError | null;
+};
+
+export const INITIAL_GAME_SOCKET_STATE: GameSocketState = {
+  status: "idle",
+  connectionError: null,
+  room: null,
+  wordChoices: null,
+  drawerWord: null,
+  roundSummary: null,
+  gameOver: null,
+  error: null,
+};
+
+type GameSocketReducerAction =
+  | { type: "socket/connecting" }
+  | { type: "socket/open" }
+  | { type: "socket/idle" }
+  | { type: "socket/error"; message: string }
+  | { type: "socket/closed"; message: string | null }
+  | { type: "server/event"; event: ServerEvent }
+  | { type: "local/stroke"; stroke: Stroke }
+  | { type: "local/undo" }
+  | { type: "local/clear" }
+  | { type: "local/word_pick"; word: string }
+  | { type: "error/dismiss" };
+
+/** Keep each canvas action under the server's 256-point per-frame cap. */
+const MAX_POINTS_PER_DRAW_FRAME = 200;
+
+function splitStrokeForFrames(stroke: Stroke): Stroke[] {
+  if (stroke.points.length <= MAX_POINTS_PER_DRAW_FRAME) {
+    return [stroke];
+  }
+
+  const chunks: Stroke[] = [];
+  let start = 0;
+
+  while (start < stroke.points.length) {
+    const end = Math.min(
+      stroke.points.length,
+      start + MAX_POINTS_PER_DRAW_FRAME,
+    );
+
+    chunks.push({
+      ...stroke,
+      points: stroke.points.slice(start, end),
+    });
+
+    if (end >= stroke.points.length) {
+      break;
+    }
+
+    // Overlap one point so consecutive chunks join seamlessly.
+    start = end - 1;
+  }
+
+  return chunks;
+}
+
+function withRoom(
+  state: GameSocketState,
+  update: (room: RoomSnapshot) => RoomSnapshot,
+): GameSocketState {
+  if (!state.room) {
+    return state;
+  }
+
+  return { ...state, room: update(state.room) };
+}
+
+function applyServerEvent(
+  state: GameSocketState,
+  event: ServerEvent,
+): GameSocketState {
+  switch (event.type) {
+    case "room:snapshot": {
+      const snapshot = event.snapshot;
+      const sameRoom = state.room?.roomCode === snapshot.roomCode;
+      const keepSummary = sameRoom && snapshot.phase === "round_summary";
+      const keepGameOver = sameRoom && snapshot.phase === "game_over";
+
+      return {
+        ...state,
+        room: snapshot,
+        wordChoices: snapshot.wordChoices ?? null,
+        drawerWord: snapshot.drawerWord ?? null,
+        roundSummary: keepSummary ? state.roundSummary : null,
+        gameOver: keepGameOver ? state.gameOver : null,
+        error: null,
+      };
+    }
+
+    case "player:joined":
+      return withRoom(state, (room) => {
+        const exists = room.players.some(
+          (player) => player.id === event.player.id,
+        );
+        const players = exists
+          ? room.players.map((player) =>
+              player.id === event.player.id ? event.player : player,
+            )
+          : [...room.players, event.player];
+
+        return { ...room, players };
+      });
+
+    case "player:left":
+      return withRoom(state, (room) => ({
+        ...room,
+        players: room.players.filter(
+          (player) => player.id !== event.playerId,
+        ),
+        guessedPlayerIds: room.guessedPlayerIds.filter(
+          (playerId) => playerId !== event.playerId,
+        ),
+      }));
+
+    case "phase:changed": {
+      if (!state.room) {
+        return state;
+      }
+
+      const room = state.room;
+      const nextPhase = event.phase;
+      const isDrawer = event.drawerId !== null && event.drawerId === room.you;
+
+      let drawerWord: string | null = null;
+
+      if (nextPhase === "drawing" && isDrawer) {
+        drawerWord = state.drawerWord ?? room.drawerWord ?? null;
+      }
+
+      const wordChoices = nextPhase === "choosing" ? state.wordChoices : null;
+      const roundSummary =
+        nextPhase === "round_summary" ? state.roundSummary : null;
+      const gameOver = nextPhase === "game_over" ? state.gameOver : null;
+
+      return {
+        ...state,
+        wordChoices,
+        drawerWord,
+        roundSummary,
+        gameOver,
+        room: {
+          ...room,
+          phase: event.phase,
+          round: event.round,
+          totalRounds: event.totalRounds,
+          drawerId: event.drawerId,
+          phaseEndsAt: event.phaseEndsAt,
+          wordHint: event.wordHint,
+          drawerWord,
+          wordChoices,
+        },
+      };
+    }
+
+    case "word:choices":
+      return {
+        ...state,
+        wordChoices: event.words,
+        drawerWord: null,
+        room: state.room
+          ? {
+              ...state.room,
+              wordChoices: event.words,
+              drawerWord: null,
+            }
+          : null,
+      };
+
+    case "stroke:added": {
+      const entry: StrokeEntry = {
+        playerId: event.playerId,
+        stroke: event.stroke,
+      };
+
+      return withRoom(state, (room) => ({
+        ...room,
+        strokes: [...room.strokes, entry],
+      }));
+    }
+
+    case "canvas:undone":
+      return withRoom(state, (room) => ({
+        ...room,
+        strokes: room.strokes.filter(
+          (entry) => entry.stroke.id !== event.strokeId,
+        ),
+      }));
+
+    case "canvas:cleared":
+      return withRoom(state, (room) => ({ ...room, strokes: [] }));
+
+    case "chat:guess_result":
+      return withRoom(state, (room) => {
+        if (room.chat.some((entry) => entry.id === event.result.id)) {
+          return room;
+        }
+
+        const guessedPlayerIds =
+          event.result.outcome === "correct" &&
+          !room.guessedPlayerIds.includes(event.result.playerId)
+            ? [...room.guessedPlayerIds, event.result.playerId]
+            : room.guessedPlayerIds;
+
+        return {
+          ...room,
+          chat: [...room.chat, event.result],
+          guessedPlayerIds,
+        };
+      });
+
+    case "round:summary": {
+      const summary = event.summary;
+      const scores = new Map(
+        summary.results.map((result) => [result.playerId, result.totalScore]),
+      );
+
+      return {
+        ...state,
+        roundSummary: summary,
+        room: state.room
+          ? {
+              ...state.room,
+              players: state.room.players.map((player) => {
+                const score = scores.get(player.id);
+                return score === undefined ? player : { ...player, score };
+              }),
+            }
+          : null,
+      };
+    }
+
+    case "game:over": {
+      const result = event.result;
+      const scores = new Map(
+        result.finalScores.map((score) => [score.playerId, score.score]),
+      );
+
+      return {
+        ...state,
+        gameOver: result,
+        room: state.room
+          ? {
+              ...state.room,
+              phase: "game_over",
+              players: state.room.players.map((player) => {
+                const score = scores.get(player.id);
+                return score === undefined ? player : { ...player, score };
+              }),
+            }
+          : null,
+      };
+    }
+
+    case "error":
+      return {
+        ...state,
+        error: { code: event.code, message: event.message },
+      };
+  }
+}
+
+export function gameSocketReducer(
+  state: GameSocketState,
+  action: GameSocketReducerAction,
+): GameSocketState {
+  switch (action.type) {
+    case "socket/connecting":
+      return { ...state, status: "connecting", connectionError: null };
+
+    case "socket/open":
+      return { ...state, status: "connected", connectionError: null };
+
+    case "socket/idle":
+      return { ...state, status: "idle", connectionError: null };
+
+    case "socket/error":
+      return {
+        ...state,
+        status: "error",
+        connectionError: action.message,
+      };
+
+    case "socket/closed":
+      return {
+        ...state,
+        status: "disconnected",
+        connectionError: state.connectionError ?? action.message,
+      };
+
+    case "server/event":
+      return applyServerEvent(state, action.event);
+
+    case "local/stroke":
+      return withRoom(state, (room) => ({
+        ...room,
+        strokes: [
+          ...room.strokes,
+          { playerId: room.you, stroke: action.stroke },
+        ],
+      }));
+
+    case "local/undo":
+      return withRoom(state, (room) => {
+        const lastEntry = room.strokes[room.strokes.length - 1];
+
+        if (!lastEntry) {
+          return room;
+        }
+
+        let start = room.strokes.length - 1;
+
+        while (
+          start > 0 &&
+          room.strokes[start - 1]?.stroke.id === lastEntry.stroke.id
+        ) {
+          start -= 1;
+        }
+
+        return { ...room, strokes: room.strokes.slice(0, start) };
+      });
+
+    case "local/clear":
+      return withRoom(state, (room) => ({ ...room, strokes: [] }));
+
+    case "local/word_pick":
+      return {
+        ...state,
+        wordChoices: null,
+        drawerWord: action.word,
+        room: state.room
+          ? {
+              ...state.room,
+              wordChoices: null,
+              drawerWord: action.word,
+            }
+          : null,
+      };
+
+    case "error/dismiss":
+      return { ...state, error: null };
+  }
+}
+
+export type GameSocketActions = {
+  connect: () => void;
+  disconnect: () => void;
+  quickJoin: (name: string) => boolean;
+  createRoom: (name: string, isPrivate?: boolean) => boolean;
+  joinRoom: (code: string, name: string) => boolean;
+  leaveRoom: () => boolean;
+  startGame: () => boolean;
+  pickWord: (word: string) => boolean;
+  playAgain: () => boolean;
+  sendStroke: (stroke: Stroke) => boolean;
+  undoStroke: () => boolean;
+  clearCanvas: () => boolean;
+  sendGuess: (text: string) => boolean;
+  dismissError: () => void;
+};
+
+export type UseGameSocketResult = {
+  state: GameSocketState;
+  actions: GameSocketActions;
+};
+
+function normalizeCode(code: string): string {
+  return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+export function useGameSocket(
+  options: { autoConnect?: boolean } = {},
+): UseGameSocketResult {
+  const { autoConnect = true } = options;
+  const [state, dispatch] = useReducer(
+    gameSocketReducer,
+    INITIAL_GAME_SOCKET_STATE,
+  );
+  const socketRef = useRef<WebSocket | null>(null);
+
+  const connect = useCallback(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const existing = socketRef.current;
+
+    if (
+      existing &&
+      (existing.readyState === WebSocket.CONNECTING ||
+        existing.readyState === WebSocket.OPEN)
+    ) {
+      return;
+    }
+
+    const resolved = resolveWebSocketUrl();
+
+    if (!resolved.ok) {
+      dispatch({ type: "socket/error", message: resolved.message });
+      return;
+    }
+
+    dispatch({ type: "socket/connecting" });
+
+    let socket: WebSocket;
+
+    try {
+      socket = new WebSocket(resolved.url);
+    } catch {
+      dispatch({
+        type: "socket/error",
+        message: "Could not open a connection to the game server.",
+      });
+      return;
+    }
+
+    socketRef.current = socket;
+
+    socket.onopen = () => {
+      if (socketRef.current !== socket) {
+        return;
+      }
+
+      dispatch({ type: "socket/open" });
+    };
+
+    socket.onmessage = (messageEvent) => {
+      if (socketRef.current !== socket || typeof messageEvent.data !== "string") {
+        return;
+      }
+
+      let payload: unknown;
+
+      try {
+        payload = JSON.parse(messageEvent.data);
+      } catch {
+        return;
+      }
+
+      const parsed = serverEventSchema.safeParse(payload);
+
+      if (!parsed.success) {
+        return;
+      }
+
+      dispatch({ type: "server/event", event: parsed.data });
+    };
+
+    socket.onerror = () => {
+      if (socketRef.current !== socket) {
+        return;
+      }
+
+      dispatch({
+        type: "socket/error",
+        message: "Connection error. Is the game server running?",
+      });
+    };
+
+    socket.onclose = (closeEvent) => {
+      if (socketRef.current !== socket) {
+        return;
+      }
+
+      socketRef.current = null;
+      const reason = closeEvent.reason.trim();
+
+      dispatch({
+        type: "socket/closed",
+        message: closeEvent.wasClean
+          ? reason || null
+          : "Connection to the game server was lost.",
+      });
+    };
+  }, []);
+
+  const disconnect = useCallback(() => {
+    const socket = socketRef.current;
+    socketRef.current = null;
+
+    if (socket) {
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+
+      if (
+        socket.readyState === WebSocket.OPEN ||
+        socket.readyState === WebSocket.CONNECTING
+      ) {
+        socket.close(1000, "Client left");
+      }
+    }
+
+    dispatch({ type: "socket/idle" });
+  }, []);
+
+  const send = useCallback((action: ClientAction): boolean => {
+    const socket = socketRef.current;
+
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+
+    const parsed = clientActionSchema.safeParse(action);
+
+    if (!parsed.success) {
+      return false;
+    }
+
+    try {
+      socket.send(JSON.stringify(parsed.data));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const quickJoin = useCallback(
+    (name: string) => send({ type: "room:quick_join", name: name.trim() }),
+    [send],
+  );
+
+  const createRoom = useCallback(
+    (name: string, isPrivate = false) =>
+      send({
+        type: "room:create",
+        name: name.trim(),
+        ...(isPrivate ? { isPrivate: true } : {}),
+      }),
+    [send],
+  );
+
+  const joinRoom = useCallback(
+    (code: string, name: string) =>
+      send({
+        type: "room:join",
+        name: name.trim(),
+        code: normalizeCode(code),
+      }),
+    [send],
+  );
+
+  const leaveRoom = useCallback(
+    () => send({ type: "room:leave" }),
+    [send],
+  );
+
+  const startGame = useCallback(
+    () => send({ type: "game:start" }),
+    [send],
+  );
+
+  const pickWord = useCallback(
+    (word: string) => {
+      const ok = send({ type: "word:pick", word });
+
+      if (ok) {
+        dispatch({ type: "local/word_pick", word });
+      }
+
+      return ok;
+    },
+    [send],
+  );
+
+  const playAgain = useCallback(
+    () => send({ type: "game:play_again" }),
+    [send],
+  );
+
+  const sendStroke = useCallback(
+    (stroke: Stroke) => {
+      const chunks = splitStrokeForFrames(stroke);
+      let sentAny = false;
+
+      for (const chunk of chunks) {
+        if (!send({ type: "canvas:stroke", stroke: chunk })) {
+          break;
+        }
+
+        sentAny = true;
+      }
+
+      if (sentAny) {
+        dispatch({ type: "local/stroke", stroke });
+      }
+
+      return sentAny;
+    },
+    [send],
+  );
+
+  const undoStroke = useCallback(() => {
+    const ok = send({ type: "canvas:undo" });
+
+    if (ok) {
+      dispatch({ type: "local/undo" });
+    }
+
+    return ok;
+  }, [send]);
+
+  const clearCanvas = useCallback(() => {
+    const ok = send({ type: "canvas:clear" });
+
+    if (ok) {
+      dispatch({ type: "local/clear" });
+    }
+
+    return ok;
+  }, [send]);
+
+  const sendGuess = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+
+      if (!trimmed) {
+        return false;
+      }
+
+      return send({ type: "chat:guess", text: trimmed });
+    },
+    [send],
+  );
+
+  const dismissError = useCallback(() => {
+    dispatch({ type: "error/dismiss" });
+  }, []);
+
+  useEffect(() => {
+    if (!autoConnect) {
+      return;
+    }
+
+    connect();
+
+    return () => {
+      disconnect();
+    };
+  }, [autoConnect, connect, disconnect]);
+
+  const actions = useMemo<GameSocketActions>(
+    () => ({
+      connect,
+      disconnect,
+      quickJoin,
+      createRoom,
+      joinRoom,
+      leaveRoom,
+      startGame,
+      pickWord,
+      playAgain,
+      sendStroke,
+      undoStroke,
+      clearCanvas,
+      sendGuess,
+      dismissError,
+    }),
+    [
+      connect,
+      disconnect,
+      quickJoin,
+      createRoom,
+      joinRoom,
+      leaveRoom,
+      startGame,
+      pickWord,
+      playAgain,
+      sendStroke,
+      undoStroke,
+      clearCanvas,
+      sendGuess,
+      dismissError,
+    ],
+  );
+
+  return { state, actions };
+}

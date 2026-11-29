@@ -1,4 +1,4 @@
-import { EnterRoomForm } from "./_components/enter-room-form";
+import { EnterRoomFlow } from "./_components/enter-room-flow";
 import { GameBoard } from "./_components/game-board";
 import { SiteFooter } from "./_components/site-footer";
 import { SiteHeader } from "./_components/site-header";
@@ -46,7 +46,7 @@ export default function Home() {
             </p>
 
             <div className="rise mt-6 max-w-sm" style={{ animationDelay: "260ms" }}>
-              <EnterRoomForm />
+              <EnterRoomFlow />
             </div>
           </div>
 
