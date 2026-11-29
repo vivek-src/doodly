@@ -13,12 +13,14 @@ import {
   type StrokeEntry,
 } from "@doodly/shared";
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { savePlayerId, savePlayerName } from "../_lib/room-session";
 import { resolveWebSocketUrl } from "../_lib/ws-url";
 
 export type ConnectionStatus =
   | "idle"
   | "connecting"
   | "connected"
+  | "reconnecting"
   | "disconnected"
   | "error";
 
@@ -55,6 +57,7 @@ type GameSocketReducerAction =
   | { type: "socket/idle" }
   | { type: "socket/error"; message: string }
   | { type: "socket/closed"; message: string | null }
+  | { type: "socket/reconnecting"; message: string | null }
   | { type: "server/event"; event: ServerEvent }
   | { type: "local/stroke"; stroke: Stroke }
   | { type: "local/undo" }
@@ -64,6 +67,13 @@ type GameSocketReducerAction =
 
 /** Keep each canvas action under the server's 256-point per-frame cap. */
 const MAX_POINTS_PER_DRAW_FRAME = 200;
+
+/** WebSocket close code for "service restart" (RFC 6455 / 1012). */
+const SERVICE_RESTART_CLOSE_CODE = 1012;
+const RESTART_RECONNECT_MIN_DELAY_MS = 150;
+const RESTART_RECONNECT_JITTER_MS = 350;
+const RECONNECT_BASE_DELAY_MS = 500;
+const RECONNECT_MAX_DELAY_MS = 10_000;
 
 function splitStrokeForFrames(stroke: Stroke): Stroke[] {
   if (stroke.points.length <= MAX_POINTS_PER_DRAW_FRAME) {
@@ -328,6 +338,13 @@ export function gameSocketReducer(
         connectionError: state.connectionError ?? action.message,
       };
 
+    case "socket/reconnecting":
+      return {
+        ...state,
+        status: "reconnecting",
+        connectionError: action.message ?? state.connectionError,
+      };
+
     case "server/event":
       return applyServerEvent(state, action.event);
 
@@ -417,11 +434,68 @@ export function useGameSocket(
     INITIAL_GAME_SOCKET_STATE,
   );
   const socketRef = useRef<WebSocket | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef(0);
+  const manuallyDisconnectedRef = useRef(false);
+  const connectRef = useRef<() => void>(() => {});
+
+  const clearReconnectTimer = useCallback(() => {
+    if (reconnectTimerRef.current === null || typeof window === "undefined") {
+      return;
+    }
+
+    window.clearTimeout(reconnectTimerRef.current);
+    reconnectTimerRef.current = null;
+  }, []);
+
+  const scheduleReconnect = useCallback(
+    (closeCode: number, message: string | null) => {
+      if (
+        typeof window === "undefined" ||
+        manuallyDisconnectedRef.current
+      ) {
+        return;
+      }
+
+      clearReconnectTimer();
+
+      let delay: number;
+
+      if (closeCode === SERVICE_RESTART_CLOSE_CODE) {
+        // 1012 means the server is restarting; it should be back momentarily.
+        reconnectAttemptRef.current = 0;
+        delay = Math.round(
+          RESTART_RECONNECT_MIN_DELAY_MS +
+            Math.random() * RESTART_RECONNECT_JITTER_MS,
+        );
+      } else {
+        const attempt = reconnectAttemptRef.current;
+        const exponential = Math.min(
+          RECONNECT_MAX_DELAY_MS,
+          RECONNECT_BASE_DELAY_MS * 2 ** attempt,
+        );
+        // Equal jitter: wait between half and the full exponential delay.
+        delay = Math.round(exponential * (0.5 + Math.random() * 0.5));
+        reconnectAttemptRef.current = attempt + 1;
+      }
+
+      dispatch({ type: "socket/reconnecting", message });
+
+      reconnectTimerRef.current = window.setTimeout(() => {
+        reconnectTimerRef.current = null;
+        connectRef.current();
+      }, delay);
+    },
+    [clearReconnectTimer],
+  );
 
   const connect = useCallback(() => {
     if (typeof window === "undefined") {
       return;
     }
+
+    clearReconnectTimer();
+    manuallyDisconnectedRef.current = false;
 
     const existing = socketRef.current;
 
@@ -447,10 +521,9 @@ export function useGameSocket(
     try {
       socket = new WebSocket(resolved.url);
     } catch {
-      dispatch({
-        type: "socket/error",
-        message: "Could not open a connection to the game server.",
-      });
+      const message = "Could not open a connection to the game server.";
+      dispatch({ type: "socket/error", message });
+      scheduleReconnect(-1, message);
       return;
     }
 
@@ -461,6 +534,7 @@ export function useGameSocket(
         return;
       }
 
+      reconnectAttemptRef.current = 0;
       dispatch({ type: "socket/open" });
     };
 
@@ -504,17 +578,27 @@ export function useGameSocket(
 
       socketRef.current = null;
       const reason = closeEvent.reason.trim();
+      const message = closeEvent.wasClean
+        ? reason || null
+        : "Connection to the game server was lost.";
 
-      dispatch({
-        type: "socket/closed",
-        message: closeEvent.wasClean
-          ? reason || null
-          : "Connection to the game server was lost.",
-      });
+      dispatch({ type: "socket/closed", message });
+
+      if (!manuallyDisconnectedRef.current) {
+        scheduleReconnect(closeEvent.code, message);
+      }
     };
-  }, []);
+  }, [clearReconnectTimer, scheduleReconnect]);
+
+  useEffect(() => {
+    connectRef.current = connect;
+  }, [connect]);
 
   const disconnect = useCallback(() => {
+    manuallyDisconnectedRef.current = true;
+    clearReconnectTimer();
+    reconnectAttemptRef.current = 0;
+
     const socket = socketRef.current;
     socketRef.current = null;
 
@@ -533,7 +617,7 @@ export function useGameSocket(
     }
 
     dispatch({ type: "socket/idle" });
-  }, []);
+  }, [clearReconnectTimer]);
 
   const send = useCallback((action: ClientAction): boolean => {
     const socket = socketRef.current;
@@ -679,6 +763,21 @@ export function useGameSocket(
       disconnect();
     };
   }, [autoConnect, connect, disconnect]);
+
+  const playerId = state.room?.you ?? null;
+  const playerName =
+    state.room?.players.find((player) => player.id === state.room?.you)?.name ??
+    null;
+
+  useEffect(() => {
+    if (playerId) {
+      savePlayerId(playerId);
+    }
+
+    if (playerName) {
+      savePlayerName(playerName);
+    }
+  }, [playerId, playerName]);
 
   const actions = useMemo<GameSocketActions>(
     () => ({

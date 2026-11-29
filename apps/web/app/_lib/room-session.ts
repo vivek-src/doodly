@@ -1,5 +1,6 @@
 export type RoomIntent = "play" | "create" | "join";
 
+const PLAYER_ID_KEY = "doodly:playerId";
 const PLAYER_NAME_KEY = "doodly:username";
 const ROOM_CODE_KEY = "doodly:room";
 const ROOM_INTENT_KEY = "doodly:intent";
@@ -31,6 +32,14 @@ function readValue(key: string): string | null {
   } catch {
     return null;
   }
+}
+
+export function savePlayerId(playerId: string): void {
+  writeValue(PLAYER_ID_KEY, playerId);
+}
+
+export function readPlayerId(): string | null {
+  return readValue(PLAYER_ID_KEY);
 }
 
 export function savePlayerName(name: string): void {

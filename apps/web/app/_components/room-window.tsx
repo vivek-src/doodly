@@ -683,9 +683,13 @@ export function RoomWindow({
 
                 {showOverlay ? (
                   <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 overflow-y-auto bg-paper/95 p-4 text-center">
-                    {status === "connecting" || status === "idle" ? (
+                    {status === "connecting" ||
+                    status === "idle" ||
+                    status === "reconnecting" ? (
                       <p className="font-display text-sm font-bold text-ink-soft">
-                        Connecting to the game server…
+                        {status === "reconnecting"
+                          ? "Reconnecting to the game server…"
+                          : "Connecting to the game server…"}
                       </p>
                     ) : status === "error" || status === "disconnected" ? (
                       <>
