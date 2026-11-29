@@ -13,6 +13,7 @@
  *   room:{CODE}:scores     ZSET    playerId -> live points
  *   room:{CODE}:strokes    LIST    drawing strokes for mid-round replay
  *   room:{CODE}:usedWords  SET     words already used in this match
+ *   room:{CODE}:chat       LIST    recent chat/guess entries for reconnect snapshots
  *   room:{CODE}:owner      STRING  pod lease id (SET NX PX), renewed while active
  *   room:events:{CODE}     PUB/SUB broadcast channel for the room
  *
@@ -53,6 +54,8 @@ export type RoomKeys = {
   strokes: string;
   /** Set: words already used in this room. */
   usedWords: string;
+  /** List: recent chat/guess entries for reconnect snapshots. */
+  chat: string;
   /** String: short-lived timer ownership lease. */
   owner: string;
   /** Pub/Sub channel: room broadcasts. */
@@ -95,6 +98,10 @@ export function roomUsedWordsKey(code: string): string {
   return `room:${roomHashTag(code)}:usedWords`;
 }
 
+export function roomChatKey(code: string): string {
+  return `room:${roomHashTag(code)}:chat`;
+}
+
 export function roomOwnerKey(code: string): string {
   return `room:${roomHashTag(code)}:owner`;
 }
@@ -112,6 +119,7 @@ export function roomKeys(code: string): RoomKeys {
     scores: `room:${tag}:scores`,
     strokes: `room:${tag}:strokes`,
     usedWords: `room:${tag}:usedWords`,
+    chat: `room:${tag}:chat`,
     owner: `room:${tag}:owner`,
     channel: `room:events:${tag}`,
   };

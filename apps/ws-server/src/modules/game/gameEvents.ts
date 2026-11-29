@@ -6,8 +6,8 @@ import type {
   ServerEvent,
 } from "@doodly/shared";
 import { publishRoomEvent } from "@doodly/redis";
-import { getSocketByPlayer } from "../../ws/registry";
-import { sendEvent } from "../../ws/send";
+import { getSocketByPlayer } from "../../ws/registry.js";
+import { sendEvent } from "../../ws/send.js";
 
 type TargetedRoomEnvelope = {
   type: "targeted";

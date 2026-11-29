@@ -1,5 +1,5 @@
 import { WebSocket } from "ws";
-import { setSocketAlive, socketsById } from "./registry";
+import { setSocketAlive, socketsById } from "./registry.js";
 
 export const DEFAULT_HEARTBEAT_INTERVAL_MS = 30_000;
 

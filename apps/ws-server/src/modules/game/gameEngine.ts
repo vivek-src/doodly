@@ -7,8 +7,8 @@ import type {
   RoomCode,
   RoundSummary,
 } from "@doodly/shared";
-import { transitionRoomState, type TimerCoordinatorRoomContext } from "./timerLease";
-import { markWordUsed, pickWordChoices } from "./wordBank";
+import { transitionRoomState, type TimerCoordinatorRoomContext } from "./timerLease.js";
+import { markWordUsed, pickWordChoices } from "./wordBank.js";
 import {
   DEFAULT_CHOICE_DEADLINE_MS,
   DEFAULT_DRAWING_DURATION_MS,
@@ -40,7 +40,7 @@ import {
   restorePublicRoomInOpenIndex,
   roomNotFound,
   selectNextDrawer,
-} from "./gameState";
+} from "./gameState.js";
 import type {
   BeginChoosingTurnInput,
   ChoosingTimerDueInput,
@@ -57,25 +57,25 @@ import type {
   RoundSummaryTimerDueInput,
   SyncLobbyInput,
   WordPickInput,
-} from "./gameState";
+} from "./gameState.js";
 import {
   deliverWordChoices,
   publishGameOver,
   publishPhaseChanged,
   publishRoundSummary,
-} from "./gameEvents";
+} from "./gameEvents.js";
 import {
   DRAWER_BONUS_PER_GUESSER,
   GUESSER_ROUND_POINTS,
   applyRoundScores,
   haveAllConnectedGuessersGuessed,
-} from "./roundScoring";
+} from "./roundScoring.js";
 import {
   buildDrawingHintSchedule,
   buildWordHint,
   countMaskableLetters,
   getUnrevealedLetterIndexes,
-} from "./wordHint";
+} from "./wordHint.js";
 
 export {
   DEFAULT_CHOICE_DEADLINE_MS,
@@ -86,7 +86,7 @@ export {
   DRAWING_HINT_REVEAL_RATIOS,
   MIN_PLAYERS_TO_START,
   readRoomGameState,
-} from "./gameState";
+} from "./gameState.js";
 export type {
   BeginChoosingTurnInput,
   ChoosingTimerDueInput,
@@ -107,12 +107,12 @@ export type {
   RoundSummaryTimerDueInput,
   SyncLobbyInput,
   WordPickInput,
-} from "./gameState";
-export { buildWordHint } from "./wordHint";
+} from "./gameState.js";
+export { buildWordHint } from "./wordHint.js";
 export {
   DRAWER_BONUS_PER_GUESSER,
   GUESSER_ROUND_POINTS,
-} from "./roundScoring";
+} from "./roundScoring.js";
 
 /* -------------------------------------------------------------------------- */
 /* Lobby                                                                      */

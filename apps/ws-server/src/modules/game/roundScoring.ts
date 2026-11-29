@@ -1,6 +1,6 @@
 import type { PlayerId, RoomCode, RoundSummary } from "@doodly/shared";
 import { getRedis, roomScoresKey } from "@doodly/redis";
-import type { RoomPlayerSnapshot } from "./gameState";
+import type { RoomPlayerSnapshot } from "./gameState.js";
 
 /** Points awarded to each guesser who identified the secret word. */
 export const GUESSER_ROUND_POINTS = 100;

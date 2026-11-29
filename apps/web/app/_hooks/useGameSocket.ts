@@ -13,7 +13,11 @@ import {
   type StrokeEntry,
 } from "@doodly/shared";
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
-import { savePlayerId, savePlayerName } from "../_lib/room-session";
+import {
+  savePlayerId,
+  savePlayerName,
+  saveRoomCode,
+} from "../_lib/room-session";
 import { resolveWebSocketUrl } from "../_lib/ws-url";
 
 export type ConnectionStatus =
@@ -63,6 +67,7 @@ type GameSocketReducerAction =
   | { type: "local/undo" }
   | { type: "local/clear" }
   | { type: "local/word_pick"; word: string }
+  | { type: "room/reset" }
   | { type: "error/dismiss" };
 
 /** Keep each canvas action under the server's 256-point per-frame cap. */
@@ -74,6 +79,25 @@ const RESTART_RECONNECT_MIN_DELAY_MS = 150;
 const RESTART_RECONNECT_JITTER_MS = 350;
 const RECONNECT_BASE_DELAY_MS = 500;
 const RECONNECT_MAX_DELAY_MS = 10_000;
+
+function sendClientAction(socket: WebSocket, action: ClientAction): boolean {
+  if (socket.readyState !== WebSocket.OPEN) {
+    return false;
+  }
+
+  const parsed = clientActionSchema.safeParse(action);
+
+  if (!parsed.success) {
+    return false;
+  }
+
+  try {
+    socket.send(JSON.stringify(parsed.data));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function splitStrokeForFrames(stroke: Stroke): Stroke[] {
   if (stroke.points.length <= MAX_POINTS_PER_DRAW_FRAME) {
@@ -394,6 +418,17 @@ export function gameSocketReducer(
           : null,
       };
 
+    case "room/reset":
+      return {
+        ...state,
+        room: null,
+        wordChoices: null,
+        drawerWord: null,
+        roundSummary: null,
+        gameOver: null,
+        error: null,
+      };
+
     case "error/dismiss":
       return { ...state, error: null };
   }
@@ -413,6 +448,7 @@ export type GameSocketActions = {
   undoStroke: () => boolean;
   clearCanvas: () => boolean;
   sendGuess: (text: string) => boolean;
+  resetRoom: () => void;
   dismissError: () => void;
 };
 
@@ -438,6 +474,9 @@ export function useGameSocket(
   const reconnectAttemptRef = useRef(0);
   const manuallyDisconnectedRef = useRef(false);
   const connectRef = useRef<() => void>(() => {});
+  const hasConnectedRef = useRef(false);
+  const pendingJoinActionRef = useRef<ClientAction | null>(null);
+  const rejoinTargetRef = useRef<{ code: string; name: string } | null>(null);
 
   const clearReconnectTimer = useCallback(() => {
     if (reconnectTimerRef.current === null || typeof window === "undefined") {
@@ -536,6 +575,22 @@ export function useGameSocket(
 
       reconnectAttemptRef.current = 0;
       dispatch({ type: "socket/open" });
+
+      if (hasConnectedRef.current) {
+        const rejoinTarget = rejoinTargetRef.current;
+
+        if (rejoinTarget) {
+          sendClientAction(socket, {
+            type: "room:join",
+            name: rejoinTarget.name,
+            code: rejoinTarget.code,
+          });
+        } else if (pendingJoinActionRef.current) {
+          sendClientAction(socket, pendingJoinActionRef.current);
+        }
+      }
+
+      hasConnectedRef.current = true;
     };
 
     socket.onmessage = (messageEvent) => {
@@ -598,6 +653,9 @@ export function useGameSocket(
     manuallyDisconnectedRef.current = true;
     clearReconnectTimer();
     reconnectAttemptRef.current = 0;
+    hasConnectedRef.current = false;
+    pendingJoinActionRef.current = null;
+    rejoinTargetRef.current = null;
 
     const socket = socketRef.current;
     socketRef.current = null;
@@ -622,53 +680,75 @@ export function useGameSocket(
   const send = useCallback((action: ClientAction): boolean => {
     const socket = socketRef.current;
 
-    if (!socket || socket.readyState !== WebSocket.OPEN) {
+    if (!socket) {
       return false;
     }
 
-    const parsed = clientActionSchema.safeParse(action);
-
-    if (!parsed.success) {
-      return false;
-    }
-
-    try {
-      socket.send(JSON.stringify(parsed.data));
-      return true;
-    } catch {
-      return false;
-    }
+    return sendClientAction(socket, action);
   }, []);
 
   const quickJoin = useCallback(
-    (name: string) => send({ type: "room:quick_join", name: name.trim() }),
+    (name: string) => {
+      const action: ClientAction = {
+        type: "room:quick_join",
+        name: name.trim(),
+      };
+      const ok = send(action);
+
+      if (ok) {
+        pendingJoinActionRef.current = action;
+      }
+
+      return ok;
+    },
     [send],
   );
 
   const createRoom = useCallback(
-    (name: string, isPrivate = false) =>
-      send({
+    (name: string, isPrivate = false) => {
+      const action: ClientAction = {
         type: "room:create",
         name: name.trim(),
         ...(isPrivate ? { isPrivate: true } : {}),
-      }),
+      };
+      const ok = send(action);
+
+      if (ok) {
+        pendingJoinActionRef.current = action;
+      }
+
+      return ok;
+    },
     [send],
   );
 
   const joinRoom = useCallback(
-    (code: string, name: string) =>
-      send({
+    (code: string, name: string) => {
+      const action: ClientAction = {
         type: "room:join",
         name: name.trim(),
         code: normalizeCode(code),
-      }),
+      };
+      const ok = send(action);
+
+      if (ok) {
+        pendingJoinActionRef.current = action;
+      }
+
+      return ok;
+    },
     [send],
   );
 
-  const leaveRoom = useCallback(
-    () => send({ type: "room:leave" }),
-    [send],
-  );
+  const leaveRoom = useCallback(() => {
+    const ok = send({ type: "room:leave" });
+
+    pendingJoinActionRef.current = null;
+    rejoinTargetRef.current = null;
+    dispatch({ type: "room/reset" });
+
+    return ok;
+  }, [send]);
 
   const startGame = useCallback(
     () => send({ type: "game:start" }),
@@ -748,6 +828,12 @@ export function useGameSocket(
     [send],
   );
 
+  const resetRoom = useCallback(() => {
+    pendingJoinActionRef.current = null;
+    rejoinTargetRef.current = null;
+    dispatch({ type: "room/reset" });
+  }, []);
+
   const dismissError = useCallback(() => {
     dispatch({ type: "error/dismiss" });
   }, []);
@@ -765,11 +851,16 @@ export function useGameSocket(
   }, [autoConnect, connect, disconnect]);
 
   const playerId = state.room?.you ?? null;
+  const roomCode = state.room?.roomCode ?? null;
   const playerName =
     state.room?.players.find((player) => player.id === state.room?.you)?.name ??
     null;
 
   useEffect(() => {
+    if (roomCode) {
+      saveRoomCode(roomCode);
+    }
+
     if (playerId) {
       savePlayerId(playerId);
     }
@@ -777,7 +868,11 @@ export function useGameSocket(
     if (playerName) {
       savePlayerName(playerName);
     }
-  }, [playerId, playerName]);
+
+    if (roomCode && playerName) {
+      rejoinTargetRef.current = { code: roomCode, name: playerName };
+    }
+  }, [playerId, playerName, roomCode]);
 
   const actions = useMemo<GameSocketActions>(
     () => ({
@@ -794,6 +889,7 @@ export function useGameSocket(
       undoStroke,
       clearCanvas,
       sendGuess,
+      resetRoom,
       dismissError,
     }),
     [
@@ -810,6 +906,7 @@ export function useGameSocket(
       undoStroke,
       clearCanvas,
       sendGuess,
+      resetRoom,
       dismissError,
     ],
   );

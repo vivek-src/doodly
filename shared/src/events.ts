@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_CHAT_MESSAGE_LENGTH } from "./gameLogic";
+import { MAX_CHAT_MESSAGE_LENGTH } from "./gameLogic.js";
 
 /** Number of words offered to the drawer each round. */
 export const WORD_CHOICE_COUNT = 3;

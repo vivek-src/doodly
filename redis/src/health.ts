@@ -1,4 +1,4 @@
-import { getRedis } from "./client";
+import { getRedis } from "./client.js";
 
 const DEFAULT_PING_TIMEOUT_MS = 1_500;
 

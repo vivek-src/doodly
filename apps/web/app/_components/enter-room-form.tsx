@@ -10,7 +10,7 @@ const ROOM_MODES = [
   { value: "create", label: "Create" },
   { value: "join", label: "Join" },
 ] as const;
-type RoomMode = (typeof ROOM_MODES)[number]["value"];
+export type RoomMode = (typeof ROOM_MODES)[number]["value"];
 
 function normalizeRoomCode(value: string): string {
   return value
@@ -52,21 +52,33 @@ function validateName(value: string): string | null {
 }
 
 export type EnterRoomFormProps = {
+  initialMode?: RoomMode;
+  initialRoomCode?: string;
+  pending?: boolean;
+  serverError?: string | null;
+  onClearServerError?: () => void;
   onPlay: (name: string) => void;
   onCreate: (name: string) => void;
   onJoin: (name: string, roomCode: string) => void;
 };
 
 export function EnterRoomForm({
+  initialMode = "play",
+  initialRoomCode = "",
+  pending = false,
+  serverError = null,
+  onClearServerError,
   onPlay,
   onCreate,
   onJoin,
 }: EnterRoomFormProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const codeInputRef = useRef<HTMLInputElement>(null);
-  const [mode, setMode] = useState<RoomMode>("play");
+  const [mode, setMode] = useState<RoomMode>(initialMode);
   const [name, setName] = useState("");
-  const [roomCode, setRoomCode] = useState("");
+  const [roomCode, setRoomCode] = useState(() =>
+    normalizeRoomCode(initialRoomCode),
+  );
   const [error, setError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
 
@@ -86,6 +98,10 @@ export function EnterRoomForm({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (pending) {
+      return;
+    }
 
     const cleanName = submitName();
     if (!cleanName) {
@@ -119,12 +135,16 @@ export function EnterRoomForm({
   function selectMode(nextMode: RoomMode) {
     setMode(nextMode);
     setCodeError(null);
+    if (serverError) {
+      onClearServerError?.();
+    }
   }
 
   return (
     <form
       onSubmit={handleSubmit}
       noValidate
+      aria-busy={pending}
       className="rounded-2xl border-2 border-ink bg-card p-4 shadow-[5px_5px_0_0_var(--ink)] sm:p-5"
     >
       <div
@@ -140,8 +160,9 @@ export function EnterRoomForm({
               key={option.value}
               type="button"
               aria-pressed={active}
+              disabled={pending}
               onClick={() => selectMode(option.value)}
-              className={`h-9 cursor-pointer rounded-lg font-display text-sm font-bold transition-colors duration-150 ${
+              className={`h-9 cursor-pointer rounded-lg font-display text-sm font-bold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
                 active
                   ? "bg-primary text-on-primary"
                   : "text-ink-soft hover:bg-card hover:text-ink"
@@ -173,7 +194,11 @@ export function EnterRoomForm({
           if (error) {
             setError(null);
           }
+          if (serverError) {
+            onClearServerError?.();
+          }
         }}
+        disabled={pending}
         maxLength={MAX_NAME_LENGTH}
         placeholder="e.g. Picasso's nephew"
         autoComplete="nickname"
@@ -222,7 +247,11 @@ export function EnterRoomForm({
               if (codeError) {
                 setCodeError(null);
               }
+              if (serverError) {
+                onClearServerError?.();
+              }
             }}
+            disabled={pending}
             maxLength={6}
             placeholder="e.g. 7K2P"
             autoComplete="off"
@@ -253,11 +282,37 @@ export function EnterRoomForm({
         </div>
       ) : null}
 
+      {serverError ? (
+        <p
+          role="alert"
+          className="mt-3 flex items-start gap-2 rounded-xl border-2 border-ink bg-accent px-3 py-2 text-sm font-medium leading-snug text-ink"
+        >
+          <span
+            aria-hidden="true"
+            className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-card font-mono text-[10px] font-bold leading-none text-ink"
+          >
+            !
+          </span>
+          {serverError}
+        </p>
+      ) : null}
+
       <button
         type="submit"
-        className="btn-enter mt-4 flex h-13 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-ink bg-primary px-4 font-display text-base font-bold text-on-primary sm:text-lg"
+        disabled={pending}
+        className="btn-enter mt-4 flex h-13 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-ink bg-primary px-4 font-display text-base font-bold text-on-primary disabled:cursor-not-allowed disabled:opacity-60 sm:text-lg"
       >
-        {mode === "join" ? "Join room" : mode === "create" ? "Create a room" : "Start playing"}
+        {pending
+          ? mode === "join"
+            ? "Joining room…"
+            : mode === "create"
+              ? "Creating room…"
+              : "Finding a room…"
+          : mode === "join"
+            ? "Join room"
+            : mode === "create"
+              ? "Create a room"
+              : "Start playing"}
         {mode === "create" ? (
           <svg className="size-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path

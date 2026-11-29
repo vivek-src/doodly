@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { EnterRoomFlow } from "./_components/enter-room-flow";
 import { GameBoard } from "./_components/game-board";
 import { SiteFooter } from "./_components/site-footer";
@@ -46,7 +47,16 @@ export default function Home() {
             </p>
 
             <div className="rise mt-6 max-w-sm" style={{ animationDelay: "260ms" }}>
-              <EnterRoomFlow />
+              <Suspense
+                fallback={
+                  <div
+                    aria-hidden="true"
+                    className="h-[356px] rounded-2xl border-2 border-ink bg-card shadow-[5px_5px_0_0_var(--ink)] sm:h-[372px]"
+                  />
+                }
+              >
+                <EnterRoomFlow />
+              </Suspense>
             </div>
           </div>
 

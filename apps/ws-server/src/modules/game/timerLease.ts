@@ -7,7 +7,7 @@ import {
   roomOwnerKey,
   TIMER_LEASE_MS,
 } from "@doodly/redis";
-import { socketsByRoom } from "../../ws/registry";
+import { socketsByRoom } from "../../ws/registry.js";
 
 export const DEFAULT_TIMER_COORDINATOR_INTERVAL_MS = 750;
 export const DEFAULT_TIMER_LEASE_TTL_MS = TIMER_LEASE_MS;

@@ -8,8 +8,13 @@
     "shared"
   ],
   "scripts": {
-    "dev:web": "npm run dev --workspace=@doodly/web",
-    "dev:ws": "npm run dev --workspace=@doodly/ws-server",
+    "build:shared": "npm run build --workspace=@doodly/shared",
+    "build:redis": "npm run build --workspace=@doodly/redis",
+    "build:ws": "npm run build --workspace=@doodly/ws-server",
+    "build:web": "npm run build --workspace=@doodly/web",
+    "build": "npm run build:shared && npm run build:redis && npm run build:ws && npm run build:web",
+    "dev:web": "npm run build:shared && npm run dev --workspace=@doodly/web",
+    "dev:ws": "npm run build:shared && npm run build:redis && npm run dev --workspace=@doodly/ws-server",
     "db:generate": "npm run generate --workspace=@doodly/db",
     "db:migrate": "npm run migrate --workspace=@doodly/db"
   }

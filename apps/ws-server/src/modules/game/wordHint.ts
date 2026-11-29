@@ -1,4 +1,4 @@
-import { DRAWING_HINT_REVEAL_RATIOS } from "./gameState";
+import { DRAWING_HINT_REVEAL_RATIOS } from "./gameState.js";
 
 export function isMaskableLetter(char: string): boolean {
   return /[a-z]/i.test(char);

@@ -3,7 +3,7 @@ export {
   WORD_BANK,
   WORD_CATEGORIES,
   type WordCategory,
-} from "./word-bank";
+} from "./word-bank.js";
 
 export {
   DEFAULT_GUESS_DURATION_MS,
@@ -22,7 +22,7 @@ export {
   normalizeGuess,
   normalizeGuessText,
   type GuessPointsInput,
-} from "./gameLogic";
+} from "./gameLogic.js";
 
 export {
   ERROR_CODES,
@@ -87,4 +87,4 @@ export {
   type Stroke,
   type StrokeEntry,
   type Tool,
-} from "./events";
+} from "./events.js";

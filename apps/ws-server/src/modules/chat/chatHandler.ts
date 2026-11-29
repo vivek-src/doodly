@@ -18,20 +18,22 @@ import {
   getRedis,
   normalizeRoomCode,
   publishRoomEvent,
+  ROOM_IDLE_TTL_SEC,
+  roomChatKey,
   roomMetaKey,
   roomPlayersKey,
   roomScoresKey,
 } from "@doodly/redis";
-import { handleRoundEnd } from "../game/gameEngine";
+import { handleRoundEnd } from "../game/gameEngine.js";
 import {
   readRoomGameState,
   readRoomPlayers,
   type RoomPlayerSnapshot,
-} from "../game/gameState";
+} from "../game/gameState.js";
 import {
   DRAWER_BONUS_PER_GUESSER,
   haveAllConnectedGuessersGuessed,
-} from "../game/roundScoring";
+} from "../game/roundScoring.js";
 
 export type ChatGuessAction = Extract<ClientAction, { type: "chat:guess" }>;
 
@@ -159,10 +161,39 @@ export function validateChatMessage(
   return { ok: true, text };
 }
 
+const MAX_CHAT_HISTORY = 100;
+
+async function appendChatHistory(
+  roomCode: RoomCode,
+  envelope: ChatRoomEnvelope,
+): Promise<void> {
+  if (envelope.event.type !== "chat:guess_result") {
+    return;
+  }
+
+  try {
+    const redis = getRedis();
+    const key = roomChatKey(roomCode);
+    await redis
+      .multi()
+      .rpush(key, JSON.stringify(envelope.event.result))
+      .ltrim(key, -MAX_CHAT_HISTORY, -1)
+      .expire(key, ROOM_IDLE_TTL_SEC)
+      .exec();
+  } catch (error) {
+    console.error(
+      `[chat] Failed to persist chat event for room ${roomCode}`,
+      error,
+    );
+  }
+}
+
 async function publishChatEnvelope(
   roomCode: RoomCode,
   envelope: ChatRoomEnvelope,
 ): Promise<void> {
+  await appendChatHistory(roomCode, envelope);
+
   try {
     await publishRoomEvent(roomCode, envelope);
   } catch (error) {

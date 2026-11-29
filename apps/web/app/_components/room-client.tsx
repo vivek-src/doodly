@@ -2,25 +2,43 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { playerNameSchema } from "@doodly/shared";
-import { useGameSocket } from "../_hooks/useGameSocket";
+import { playerNameSchema, roomCodeSchema } from "@doodly/shared";
 import {
   readPlayerName,
   readRoomIntent,
-  saveRoomCode,
 } from "../_lib/room-session";
+import { useGameSocketContext } from "./game-socket-provider";
 import { RoomWindow } from "./room-window";
 
 export function RoomClient({ roomCode }: { roomCode?: string }) {
   const router = useRouter();
-  const { state, actions } = useGameSocket({ autoConnect: true });
+  const { state, actions } = useGameSocketContext();
   const joinSentRef = useRef(false);
+  const connectRequestedRef = useRef(false);
+
+  const activeRoomCode = state.room?.roomCode ?? null;
 
   useEffect(() => {
-    if (state.room?.roomCode) {
-      saveRoomCode(state.room.roomCode);
+    if (
+      connectRequestedRef.current ||
+      state.status === "connected" ||
+      state.status === "connecting" ||
+      state.status === "reconnecting"
+    ) {
+      return;
     }
-  }, [state.room?.roomCode]);
+
+    connectRequestedRef.current = true;
+    actions.connect();
+  }, [actions, state.status]);
+
+  useEffect(() => {
+    if (!activeRoomCode || roomCode === activeRoomCode) {
+      return;
+    }
+
+    router.replace(`/room/${activeRoomCode}`);
+  }, [activeRoomCode, roomCode, router]);
 
   useEffect(() => {
     if (
@@ -35,7 +53,7 @@ export function RoomClient({ roomCode }: { roomCode?: string }) {
     const parsedName = playerNameSchema.safeParse(rawName);
 
     if (!parsedName.success) {
-      router.replace("/");
+      router.replace(roomCode ? `/?room=${encodeURIComponent(roomCode)}` : "/");
       return;
     }
 
@@ -43,7 +61,14 @@ export function RoomClient({ roomCode }: { roomCode?: string }) {
     let sent = false;
 
     if (roomCode) {
-      sent = actions.joinRoom(roomCode, name);
+      const parsedCode = roomCodeSchema.safeParse(roomCode);
+
+      if (!parsedCode.success) {
+        router.replace("/");
+        return;
+      }
+
+      sent = actions.joinRoom(parsedCode.data, name);
     } else if (readRoomIntent() === "create") {
       sent = actions.createRoom(name, true);
     } else {
@@ -58,6 +83,8 @@ export function RoomClient({ roomCode }: { roomCode?: string }) {
   const handleLeave = () => {
     if (state.room) {
       actions.leaveRoom();
+    } else {
+      actions.resetRoom();
     }
 
     actions.disconnect();
