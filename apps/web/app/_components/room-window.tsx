@@ -413,7 +413,7 @@ export function RoomWindow({
 
         <section
           aria-label={`Room ${roomCode} drawing window`}
-          className="mx-auto my-5 flex h-[calc(100dvh-88px)] min-h-[480px] w-full max-w-5xl flex-none flex-col rounded-[28px] border-2 border-ink bg-card p-2 shadow-[8px_8px_0_0_var(--ink)] sm:my-6 sm:h-auto sm:flex-1 sm:p-4 lg:my-7"
+          className="mx-auto my-5 flex w-full max-w-5xl flex-none flex-col rounded-[28px] border-2 border-ink bg-card p-2 shadow-[8px_8px_0_0_var(--ink)] sm:my-6 sm:min-h-0 sm:flex-1 sm:p-4 lg:my-7"
         >
           <div className="flex items-center justify-between gap-3 px-1 pb-2 sm:pb-3">
             <div className="flex items-center gap-1.5" aria-hidden="true">
@@ -574,7 +574,7 @@ export function RoomWindow({
           </div>
 
           {/* Body: users on the left, canvas in the middle, chat on the right. */}
-          <div className="flex min-h-0 flex-1 flex-col gap-2 lg:flex-row lg:gap-4">
+          <div className="flex flex-col gap-2 sm:min-h-0 sm:flex-1 lg:flex-row lg:gap-4">
             <aside
               aria-label="Users and points"
               className="flex shrink-0 flex-row flex-wrap items-center gap-1.5 lg:w-44 lg:flex-col lg:items-stretch lg:gap-2 lg:content-start"
@@ -627,7 +627,7 @@ export function RoomWindow({
               </ul>
             </aside>
 
-            <div className="flex min-h-0 flex-1 flex-col gap-2">
+            <div className="flex flex-col gap-2 sm:min-h-0 sm:flex-1">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-ink bg-paper px-2.5 py-1.5 font-display text-[11px] font-bold text-ink sm:text-xs">
                 <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className="rounded-full border-2 border-ink bg-highlight px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em]">
@@ -670,7 +670,7 @@ export function RoomWindow({
                 </span>
               </div>
 
-              <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border-2 border-ink bg-white">
+              <div className="relative aspect-square w-full overflow-hidden rounded-2xl border-2 border-ink bg-white sm:aspect-auto sm:min-h-0 sm:flex-1">
                 <div aria-hidden="true" className="canvas-grid pointer-events-none absolute inset-0" />
                 <DrawingCanvas
                   strokes={strokes}
