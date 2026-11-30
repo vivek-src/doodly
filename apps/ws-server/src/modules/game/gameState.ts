@@ -23,8 +23,8 @@ import {
 /** Minimum connected players required before a match can start. */
 export const MIN_PLAYERS_TO_START = 2;
 
-/** Public lobby countdown before auto-starting a match (~3s). */
-export const DEFAULT_LOBBY_COUNTDOWN_MS = 3_000;
+/** Public lobby countdown before auto-starting a match (~2s). */
+export const DEFAULT_LOBBY_COUNTDOWN_MS = 2_000;
 
 /** Deadline for the drawer to choose one of the offered words (~12s). */
 export const DEFAULT_CHOICE_DEADLINE_MS = 12_000;
