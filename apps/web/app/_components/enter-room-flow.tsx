@@ -46,7 +46,7 @@ export function EnterRoomFlow() {
     }
 
     saveRoomCode(activeRoomCode);
-    router.push(`/room/${activeRoomCode}`);
+    router.push(`/room?code=${encodeURIComponent(activeRoomCode)}`);
   }, [activeRoomCode, router]);
 
   useEffect(() => {

@@ -18,10 +18,10 @@ import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
 
 const COLORS = [
-  { name: "Ink", value: "#102a23", check: "#ffffff" },
-  { name: "Teal", value: "#0d7a6f", check: "#ffffff" },
-  { name: "Tangerine", value: "#ff7a2f", check: "#102a23" },
-  { name: "Sunshine", value: "#ffe066", check: "#102a23" },
+  { name: "Midnight", value: "#023047", check: "#ffffff" },
+  { name: "Ocean", value: "#219ebc", check: "#023047" },
+  { name: "Tangerine", value: "#fb8500", check: "#023047" },
+  { name: "Mango", value: "#ffb703", check: "#023047" },
 ] as const;
 
 const SIZES = [

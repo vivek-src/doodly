@@ -48,7 +48,7 @@ export function GameBoard() {
   return (
     <figure
       role="img"
-      aria-label="A Doodly round in progress: Bob Ross draws a potato with cat ears while Squint guesses, is that a potato? A sticky note insists, it's a cat. Probably."
+      aria-label="A Doodly round in progress: Majnu Bhai draws a galloping yellow horse with a blue tail and a tiny orange horse riding on its back while Chintu guesses, bhai, gadha ghode pe? A sticky note asks, kya dekha? Pyaar."
       className="rise relative mx-auto w-full max-w-[560px]"
       style={{ animationDelay: "160ms" }}
     >
@@ -58,23 +58,23 @@ export function GameBoard() {
           <div className="relative rounded-sm border-2 border-ink bg-highlight px-3.5 pb-3 pt-4 shadow-[4px_4px_0_0_var(--ink)] sm:px-4 sm:pb-4">
             <span className="tape" aria-hidden="true" />
             <p className="font-hand text-xl font-semibold leading-[1.05] text-ink sm:text-2xl">
-              it&apos;s a cat.
+              kya dekha?
               <br />
-              probably.
+              pyaar.
             </p>
           </div>
         </div>
 
         {/* Guess bubble */}
-        <div className="absolute -left-4 top-[38%] z-20 hidden -rotate-3 items-start gap-2.5 rounded-2xl border-2 border-ink bg-card px-3.5 py-2.5 shadow-[4px_4px_0_0_var(--ink)] sm:flex sm:-left-6 lg:-left-4 xl:-left-10">
+        <div className="absolute -left-4 -top-8 z-20 hidden -rotate-3 items-start gap-2.5 rounded-2xl border-2 border-ink bg-card px-3.5 py-2.5 shadow-[4px_4px_0_0_var(--ink)] sm:flex sm:-left-6 lg:-left-4 xl:-left-10">
           <span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-accent font-display text-xs font-extrabold text-ink">
-            S
+            C
           </span>
           <div>
             <p className="font-display text-[10px] font-bold uppercase tracking-[0.14em] text-ink-soft">
-              Squint
+              Chintu
             </p>
-            <p className="font-display text-sm font-bold leading-tight">is that a potato?</p>
+            <p className="font-display text-sm font-bold leading-tight">bhai, gadha ghode pe?</p>
           </div>
         </div>
 
@@ -98,12 +98,12 @@ export function GameBoard() {
                   <p className="font-mono text-[9px] font-medium uppercase tracking-[0.18em] text-ink-soft">
                     Room 7K2P
                   </p>
-                  <p className="font-display text-xs font-extrabold sm:text-sm">Bob Ross is drawing</p>
+                  <p className="font-display text-xs font-extrabold sm:text-sm">Majnu Bhai is drawing</p>
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="rounded-full border-2 border-ink bg-card px-2.5 py-1 font-mono text-[11px] font-bold tracking-[0.2em]">
-                  C _ _
+                  H _ _ _ _
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-accent px-2 py-1 font-mono text-[11px] font-bold text-ink">
                   <svg className="size-3" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -129,184 +129,256 @@ export function GameBoard() {
                 className="relative block h-auto w-full"
                 aria-hidden="true"
               >
-                {/* Highlighter swipe */}
+                {/* Crayon speed strokes around the canvas */}
+                <g fill="none" strokeLinecap="round">
+                  <path className="doodle-path" style={delay(120)} pathLength={1} d="M36 62 L88 30" stroke="var(--highlight)" strokeWidth="10" />
+                  <path className="doodle-path" style={delay(160)} pathLength={1} d="M26 96 L72 68" stroke="var(--highlight)" strokeWidth="8" />
+                  <path className="doodle-path" style={delay(200)} pathLength={1} d="M40 218 L76 184" stroke="var(--accent)" strokeWidth="7" />
+                  <path className="doodle-path" style={delay(240)} pathLength={1} d="M54 240 L90 208" stroke="var(--ink)" strokeWidth="6" />
+                  <path className="doodle-path" style={delay(180)} pathLength={1} d="M316 38 L360 62" stroke="var(--accent)" strokeWidth="8" />
+                  <path className="doodle-path" style={delay(220)} pathLength={1} d="M332 64 L372 92" stroke="var(--ink)" strokeWidth="6" />
+                  <path className="doodle-path" style={delay(260)} pathLength={1} d="M322 184 L368 208" stroke="var(--highlight)" strokeWidth="9" />
+                  <path className="doodle-path" style={delay(300)} pathLength={1} d="M300 214 L350 236" stroke="var(--accent)" strokeWidth="7" />
+                  <path className="doodle-path" style={delay(340)} pathLength={1} d="M264 226 L302 216" stroke="var(--ink)" strokeWidth="5" />
+                </g>
+
+                {/* Blue tail fill */}
                 <path
                   className="doodle-fill"
-                  d="M104 108 C150 94 236 86 298 84 C310 84 316 92 314 104 L306 190 C304 202 296 208 284 210 C226 218 164 220 118 214 C104 212 96 204 96 190 L92 126 C91 116 95 110 104 108 Z"
+                  style={delay(620)}
+                  d="M298 112 C330 96 366 94 382 112 C394 128 384 154 362 162 C346 166 334 156 340 144 C346 136 358 136 362 126 C368 114 342 114 312 130 Z"
+                  fill="var(--primary)"
+                />
+
+                {/* Big yellow horse fills */}
+                <path
+                  className="doodle-fill"
+                  style={delay(240)}
+                  d="M112 120 C154 104 226 100 282 110 C302 114 316 124 314 138 C312 154 286 164 254 166 C214 168 174 162 144 156 C126 152 116 140 112 120 Z"
+                  fill="var(--highlight)"
+                />
+                <path
+                  className="doodle-fill"
+                  style={delay(300)}
+                  d="M48 128 C38 122 38 110 48 106 L60 102 L68 86 L78 100 C90 102 98 110 104 122 L120 154 L100 158 L92 136 C78 136 62 134 48 128 Z"
+                  fill="var(--highlight)"
+                />
+                <path
+                  className="doodle-fill"
+                  style={delay(980)}
+                  d="M116 154 C98 168 72 180 48 188 L42 204 C72 198 108 182 138 164 Z"
+                  fill="var(--highlight)"
+                />
+                <path
+                  className="doodle-fill"
+                  style={delay(1040)}
+                  d="M128 160 C112 178 96 194 78 208 L64 204 C82 186 96 168 106 152 Z"
+                  fill="var(--highlight)"
+                />
+                <path
+                  className="doodle-fill"
+                  style={delay(1100)}
+                  d="M270 160 C256 178 236 192 212 204 L200 196 C222 182 242 166 254 150 Z"
+                  fill="var(--highlight)"
+                />
+                <path
+                  className="doodle-fill"
+                  style={delay(1160)}
+                  d="M292 152 C306 168 312 188 304 208 L288 210 C294 190 286 170 272 158 Z"
                   fill="var(--highlight)"
                 />
 
+                {/* Small orange horse fills */}
+                <path
+                  className="doodle-fill"
+                  style={delay(700)}
+                  d="M156 58 C174 50 204 52 222 64 C232 72 232 86 220 92 C206 100 176 98 158 90 C146 84 144 66 156 58 Z"
+                  fill="var(--accent)"
+                />
+                <path
+                  className="doodle-fill"
+                  style={delay(760)}
+                  d="M128 44 C134 36 148 36 156 42 C166 46 168 58 160 66 C152 76 138 78 130 72 C122 66 122 52 128 44 Z"
+                  fill="var(--card)"
+                />
+                <path
+                  className="doodle-fill"
+                  style={delay(820)}
+                  d="M126 62 C120 64 118 72 126 74 L140 72 L140 62 Z"
+                  fill="var(--card)"
+                />
+
+                {/* Big horse ink outlines */}
                 <g
                   fill="none"
-                  stroke="var(--primary)"
-                  strokeWidth="5"
+                  stroke="var(--ink)"
+                  strokeWidth="4"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
-                  {/* Potato body */}
                   <path
                     className="doodle-path"
-                    style={delay(260)}
+                    style={delay(300)}
                     pathLength={1}
-                    d="M201 64 C243 58 279 86 286 128 C294 174 266 208 222 215 C176 222 137 200 130 158 C123 114 157 68 201 64 Z"
-                  />
-                  {/* Ears */}
-                  <path
-                    className="doodle-path"
-                    style={delay(480)}
-                    pathLength={1}
-                    d="M160 73 C152 58 148 42 150 32 C165 39 180 51 189 61"
+                    d="M112 120 C154 104 226 100 282 110 C302 114 316 124 314 138 C312 154 286 164 254 166 C214 168 174 162 144 156 C126 152 116 140 112 120 Z"
                   />
                   <path
                     className="doodle-path"
-                    style={delay(520)}
+                    style={delay(340)}
                     pathLength={1}
-                    d="M230 60 C241 49 255 37 269 31 C268 47 262 63 253 76"
+                    d="M48 128 C38 122 38 110 48 106 L60 102 L68 86 L78 100 C90 102 98 110 104 122 L120 154"
                   />
-                  {/* Legs */}
                   <path
                     className="doodle-path"
-                    style={delay(880)}
+                    style={delay(420)}
                     pathLength={1}
-                    d="M176 212 C173 222 173 231 176 237"
+                    d="M60 102 L68 82 L75 99"
                   />
+                  <path
+                    className="doodle-path"
+                    style={delay(980)}
+                    pathLength={1}
+                    d="M116 154 C98 168 72 180 48 188 L42 204 C72 198 108 182 138 164"
+                  />
+                  <path
+                    className="doodle-path"
+                    style={delay(1040)}
+                    pathLength={1}
+                    d="M128 160 C112 178 96 194 78 208 L64 204 C82 186 96 168 106 152"
+                  />
+                  <path
+                    className="doodle-path"
+                    style={delay(1100)}
+                    pathLength={1}
+                    d="M270 160 C256 178 236 192 212 204 L200 196 C222 182 242 166 254 150"
+                  />
+                  <path
+                    className="doodle-path"
+                    style={delay(1160)}
+                    pathLength={1}
+                    d="M292 152 C306 168 312 188 304 208 L288 210 C294 190 286 170 272 158"
+                  />
+                  <path
+                    className="doodle-path"
+                    style={delay(1220)}
+                    pathLength={1}
+                    d="M298 112 C330 96 366 94 382 112 C394 128 384 154 362 162 C346 166 334 156 340 144 C346 136 358 136 362 126 C368 114 342 114 312 130"
+                  />
+                  {/* Horse mane and mouth details */}
+                  <path
+                    className="doodle-path"
+                    style={delay(1280)}
+                    pathLength={1}
+                    d="M88 108 C100 118 108 132 112 146"
+                  />
+                  <path
+                    className="doodle-path"
+                    style={delay(1320)}
+                    pathLength={1}
+                    d="M44 124 C52 128 60 129 68 127"
+                  />
+                </g>
+
+                {/* Small orange horse ink outlines */}
+                <g
+                  fill="none"
+                  stroke="var(--ink)"
+                  strokeWidth="3.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path
+                    className="doodle-path"
+                    style={delay(700)}
+                    pathLength={1}
+                    d="M156 58 C174 50 204 52 222 64 C232 72 232 86 220 92 C206 100 176 98 158 90 C146 84 144 66 156 58 Z"
+                  />
+                  <path
+                    className="doodle-path"
+                    style={delay(760)}
+                    pathLength={1}
+                    d="M128 44 C134 36 148 36 156 42 C166 46 168 58 160 66 C152 76 138 78 130 72 C122 66 122 52 128 44 Z"
+                  />
+                  <path
+                    className="doodle-path"
+                    style={delay(800)}
+                    pathLength={1}
+                    d="M132 44 L126 26 L142 38"
+                  />
+                  <path
+                    className="doodle-path"
+                    style={delay(830)}
+                    pathLength={1}
+                    d="M148 38 L156 22 L162 42"
+                  />
+                  <path
+                    className="doodle-path"
+                    style={delay(860)}
+                    pathLength={1}
+                    d="M126 62 C120 64 118 72 126 74 L140 72 L140 62 Z"
+                  />
+                  <path
+                    className="doodle-path"
+                    style={delay(890)}
+                    pathLength={1}
+                    d="M130 63 L130 73 M135 62 L135 73"
+                  />
+                  {/* Little legs standing on the big horse */}
                   <path
                     className="doodle-path"
                     style={delay(920)}
                     pathLength={1}
-                    d="M228 211 C232 221 233 229 231 236"
-                  />
-                  {/* Tail */}
-                  <path
-                    className="doodle-path"
-                    style={delay(1000)}
-                    pathLength={1}
-                    d="M286 170 C307 164 319 150 317 134 C315 121 302 117 294 126"
-                  />
-                  {/* Mouth */}
-                  <path
-                    className="doodle-path"
-                    style={delay(1250)}
-                    pathLength={1}
-                    d="M200 149 C197 160 188 163 182 159"
+                    d="M166 94 L164 108 M184 97 L182 110 M204 96 L204 109 M218 92 L220 104"
                   />
                   <path
                     className="doodle-path"
-                    style={delay(1300)}
+                    style={delay(950)}
                     pathLength={1}
-                    d="M200 149 C203 160 212 163 218 159"
-                  />
-                  {/* Whiskers */}
-                  <path
-                    className="doodle-path"
-                    style={delay(1360)}
-                    pathLength={1}
-                    d="M166 143 C150 139 137 137 126 139"
-                  />
-                  <path
-                    className="doodle-path"
-                    style={delay(1400)}
-                    pathLength={1}
-                    d="M166 152 C150 152 137 154 127 159"
-                  />
-                  <path
-                    className="doodle-path"
-                    style={delay(1440)}
-                    pathLength={1}
-                    d="M168 161 C154 165 143 171 135 179"
-                  />
-                  <path
-                    className="doodle-path"
-                    style={delay(1380)}
-                    pathLength={1}
-                    d="M235 139 C251 135 264 133 275 135"
-                  />
-                  <path
-                    className="doodle-path"
-                    style={delay(1420)}
-                    pathLength={1}
-                    d="M235 148 C251 148 264 150 274 155"
-                  />
-                  <path
-                    className="doodle-path"
-                    style={delay(1460)}
-                    pathLength={1}
-                    d="M232 157 C246 161 257 167 265 175"
+                    d="M224 70 C238 60 244 74 230 84"
                   />
                 </g>
 
-                {/* Eyes */}
-                <circle
-                  className="doodle-pop"
-                  style={delay(1150)}
-                  cx="177"
-                  cy="127"
-                  r="4.6"
-                  fill="var(--primary)"
-                />
-                <circle
-                  className="doodle-pop"
-                  style={delay(1220)}
-                  cx="226"
-                  cy="123"
-                  r="4.6"
-                  fill="var(--primary)"
-                />
-
-                {/* Nose */}
-                <path
-                  className="doodle-pop"
-                  style={delay(1080)}
-                  d="M193 140 L207 140 L200 149 Z"
-                  fill="var(--accent)"
-                  stroke="var(--primary)"
-                  strokeWidth="3.5"
-                  strokeLinejoin="round"
-                />
-
-                {/* Potato spots */}
+                {/* Pops: eyes and goofy teeth */}
                 <circle
                   className="doodle-pop"
                   style={delay(1000)}
-                  cx="157"
-                  cy="104"
-                  r="3.2"
-                  fill="var(--primary)"
-                  fillOpacity="0.4"
+                  cx="80"
+                  cy="110"
+                  r="3.4"
+                  fill="var(--ink)"
                 />
                 <circle
                   className="doodle-pop"
-                  style={delay(1040)}
-                  cx="253"
-                  cy="180"
-                  r="3.6"
-                  fill="var(--primary)"
-                  fillOpacity="0.4"
+                  style={delay(1020)}
+                  cx="146"
+                  cy="50"
+                  r="2.4"
+                  fill="var(--ink)"
                 />
-                <circle
+                <path
                   className="doodle-pop"
-                  style={delay(1080)}
-                  cx="213"
-                  cy="196"
-                  r="2.6"
-                  fill="var(--primary)"
-                  fillOpacity="0.4"
+                  style={delay(1060)}
+                  d="M72 122 C78 126 86 126 92 122"
+                  fill="none"
+                  stroke="var(--ink)"
+                  strokeWidth="3.4"
+                  strokeLinecap="round"
                 />
               </svg>
               <span className="pointer-events-none absolute bottom-1.5 left-3 -rotate-2 font-hand text-base leading-none text-ink-soft sm:text-lg">
-                not to scale
+                signed, Majnu Bhai
               </span>
             </div>
 
             {/* Players */}
             <div className="mt-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <PlayerChip initial="B" name="Bob Ross" tone="highlight" drawing />
-                <PlayerChip initial="S" name="Squint" tone="accent" />
-                <PlayerChip initial="M" name="Muse" tone="primary" />
+                <PlayerChip initial="M" name="Majnu Bhai" tone="highlight" drawing />
+                <PlayerChip initial="C" name="Chintu" tone="accent" />
+                <PlayerChip initial="P" name="Pappu" tone="primary" />
               </div>
               <span className="hidden whitespace-nowrap font-hand text-lg leading-none text-ink-soft xl:block">
-                3 doodlers
+                3 kalaakaars
               </span>
             </div>
           </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { playerNameSchema, roomCodeSchema } from "@doodly/shared";
 import {
   readPlayerName,
@@ -10,9 +10,16 @@ import {
 import { useGameSocketContext } from "./game-socket-provider";
 import { RoomWindow } from "./room-window";
 
-export function RoomClient({ roomCode }: { roomCode?: string }) {
+function formatRoomCode(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toUpperCase();
+}
+
+export function RoomClient() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { state, actions } = useGameSocketContext();
+  const roomCode =
+    formatRoomCode(searchParams.get("code") ?? "") || undefined;
   const joinSentRef = useRef(false);
   const connectRequestedRef = useRef(false);
 
@@ -37,7 +44,7 @@ export function RoomClient({ roomCode }: { roomCode?: string }) {
       return;
     }
 
-    router.replace(`/room/${activeRoomCode}`);
+    router.replace(`/room?code=${encodeURIComponent(activeRoomCode)}`);
   }, [activeRoomCode, roomCode, router]);
 
   useEffect(() => {
