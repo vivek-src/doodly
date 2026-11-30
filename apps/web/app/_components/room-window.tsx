@@ -629,16 +629,21 @@ export function RoomWindow({
 
             <div className="flex flex-col gap-2 sm:min-h-0 sm:flex-1">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-ink bg-paper px-2.5 py-1.5 font-display text-[11px] font-bold text-ink sm:text-xs">
-                <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:gap-2">
                   <span className="rounded-full border-2 border-ink bg-highlight px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em]">
                     {phaseLabel(phase)}
                   </span>
-                  <span className="truncate">
-                    {phase === "drawing"
-                      ? isDrawer
-                        ? `Draw: ${activeDrawerWord ?? "..."}`
-                        : `Hint: ${room?.wordHint ?? "..."}`
-                      : phase === "choosing"
+                  {phase === "drawing" ? (
+                    <span className="flex min-w-0 flex-1 items-center justify-center">
+                      <span className="min-w-0 break-words text-center font-display text-lg font-extrabold leading-tight tracking-wide text-ink sm:text-xl">
+                        {isDrawer
+                          ? (activeDrawerWord ?? "...")
+                          : (room?.wordHint ?? "...")}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="truncate">
+                      {phase === "choosing"
                         ? isDrawer
                           ? "Pick a word"
                           : "Drawer is choosing"
@@ -647,17 +652,13 @@ export function RoomWindow({
                           : phase === "game_over"
                             ? "Final scores"
                             : "Waiting in the lobby"}
-                  </span>
+                    </span>
+                  )}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   {secondsLeft !== null && phase !== "lobby" && phase !== "game_over" ? (
                     <span className="rounded-full border-2 border-ink bg-accent px-2 py-0.5 font-mono text-[10px] tabular-nums">
                       {formatTime(secondsLeft)}
-                    </span>
-                  ) : null}
-                  {connected && room ? (
-                    <span className="hidden font-mono text-[10px] uppercase tracking-wider text-ink-soft sm:inline">
-                      {connectedCount} online
                     </span>
                   ) : null}
                   <button
