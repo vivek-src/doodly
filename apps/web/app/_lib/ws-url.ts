@@ -9,7 +9,7 @@ export type WebSocketUrlResult =
  * in the root `.env` consumed by the server-side packages.
  */
 export function resolveWebSocketUrl(): WebSocketUrlResult {
-  const raw = process.env.NEXT_PUBLIC_WS_URL;
+  const raw = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:3003/ws";
   const value = typeof raw === "string" ? raw.trim() : "";
 
   if (!value) {

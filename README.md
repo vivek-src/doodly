@@ -52,7 +52,7 @@ REDIS_URL=redis://localhost:6379
 Configure the web app with its public WebSocket endpoint in `apps/web/.env.local` (see `apps/web/.env.example`):
 
 ```env
-NEXT_PUBLIC_WS_URL=ws://localhost:8787/ws
+NEXT_PUBLIC_WS_URL=ws://localhost:3003/ws
 ```
 
 The Redis URL stays in the root `.env` and is never hardcoded in application code. The web app only receives the public `NEXT_PUBLIC_WS_URL`; it does not need Redis credentials.
