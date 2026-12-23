@@ -1,4 +1,4 @@
-import Redis from "ioredis";
+import { Redis } from "ioredis";
 
 const RETRY_BASE_DELAY_MS = 100;
 const RETRY_MAX_DELAY_MS = 3_000;

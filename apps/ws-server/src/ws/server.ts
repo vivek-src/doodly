@@ -10,21 +10,21 @@ import { WebSocket, WebSocketServer, type RawData } from "ws";
 import {
   DEFAULT_HEARTBEAT_INTERVAL_MS,
   startHeartbeat,
-} from "./heartbeat";
+} from "./heartbeat.js";
 import {
   consumeRateLimit,
   getRateLimitCategory,
   removeSocketRateLimit,
-} from "./rateLimit";
+} from "./rateLimit.js";
 import {
   registerSocket,
   removeSocket,
   setSocketAlive,
-} from "./registry";
-import { invalidPayloadError, parseClientFrame } from "./router";
-import { sendEvent } from "./send";
+} from "./registry.js";
+import { invalidPayloadError, parseClientFrame } from "./router.js";
+import { sendEvent } from "./send.js";
 
-export { sendEvent } from "./send";
+export { sendEvent } from "./send.js";
 
 export const DEFAULT_WS_PATH = "/ws";
 

@@ -1,6 +1,6 @@
-import type Redis from "ioredis";
-import { getRedisPub, getRedisSub } from "./client";
-import { roomEventsChannel } from "./keys";
+import type { Redis } from "ioredis";
+import { getRedisPub, getRedisSub } from "./client.js";
+import { roomEventsChannel } from "./keys.js";
 
 export type RoomEventHandler = (event: unknown) => void;
 

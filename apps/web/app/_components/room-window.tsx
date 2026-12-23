@@ -1,24 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  MAX_CHAT_MESSAGE_LENGTH,
+  type ErrorCode,
+  type GameOver,
+  type GuessResult,
+  type Player,
+  type RoomSnapshot,
+  type RoundSummary,
+  type Stroke,
+  type Tool,
+} from "@doodly/shared";
+import type { ConnectionStatus } from "../_hooks/useGameSocket";
+import { DrawingCanvas } from "./drawing-canvas";
 import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
 
-type Tool = "pen" | "eraser";
-type Point = { x: number; y: number };
-type Stroke = {
-  points: Point[];
-  mid: Point | null;
-  tool: Tool;
-  color: string;
-  size: number;
-};
-
 const COLORS = [
-  { name: "Ink", value: "#102a23", check: "#ffffff" },
-  { name: "Teal", value: "#0d7a6f", check: "#ffffff" },
-  { name: "Tangerine", value: "#ff7a2f", check: "#102a23" },
-  { name: "Sunshine", value: "#ffe066", check: "#102a23" },
+  { name: "Midnight", value: "#023047", check: "#ffffff" },
+  { name: "Ocean", value: "#219ebc", check: "#023047" },
+  { name: "Tangerine", value: "#fb8500", check: "#023047" },
+  { name: "Mango", value: "#ffb703", check: "#023047" },
 ] as const;
 
 const SIZES = [
@@ -27,58 +30,133 @@ const SIZES = [
   { name: "Bold", value: 12, dot: 15 },
 ] as const;
 
-const USERS = [
-  { initial: "B", name: "Bob Ross", points: 120, tone: "bg-highlight text-ink" },
-  { initial: "S", name: "Squint", points: 95, tone: "bg-accent text-ink" },
-  { initial: "M", name: "Muse", points: 70, tone: "bg-primary text-on-primary" },
+const PLAYER_TONES = [
+  "bg-highlight text-ink",
+  "bg-accent text-ink",
+  "bg-primary text-on-primary",
 ] as const;
 
-type ChatMessage = {
-  id: number;
-  author: string;
-  initial: string;
-  tone: string;
-  text: string;
-};
-
-const YOU = { author: "You", initial: "Y", tone: "bg-paper-deep text-ink" } as const;
-
-const INITIAL_CHAT: ChatMessage[] = [
-  {
-    id: 1,
-    author: USERS[0].name,
-    initial: USERS[0].initial,
-    tone: USERS[0].tone,
-    text: "That's a very confident potato.",
-  },
-  {
-    id: 2,
-    author: USERS[1].name,
-    initial: USERS[1].initial,
-    tone: USERS[1].tone,
-    text: "Is it a cat or a cloud?",
-  },
-  {
-    id: 3,
-    author: USERS[2].name,
-    initial: USERS[2].initial,
-    tone: USERS[2].tone,
-    text: "I see whiskers. I think.",
-  },
-];
-
-const ERASER_SCALE = 3;
-
 const TOOL_BUTTON =
-  "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-xl border-2 border-ink font-display text-xs font-bold text-ink transition-colors duration-150 sm:h-10 sm:w-auto sm:gap-1.5 sm:px-3";
+  "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-xl border-2 border-ink font-display text-xs font-bold text-ink transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:w-auto sm:gap-1.5 sm:px-3";
 const TOOL_ACTIVE = "bg-highlight shadow-[2px_2px_0_0_var(--ink)]";
 const TOOL_IDLE = "bg-card hover:bg-paper-deep";
 
 const ACTION_BUTTON =
   "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border-2 border-ink bg-card font-display text-xs font-bold text-ink transition-colors duration-150 hover:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-card sm:h-10 sm:w-auto sm:gap-1.5 sm:px-3";
 
-function midpoint(a: Point, b: Point): Point {
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+const OVERLAY_BUTTON =
+  "cursor-pointer rounded-xl border-2 border-ink bg-primary px-4 py-2 font-display text-sm font-bold text-on-primary shadow-[3px_3px_0_0_var(--ink)] transition-colors duration-150 enabled:hover:bg-accent enabled:hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none";
+
+export type RoomWindowError = {
+  code: ErrorCode;
+  message: string;
+};
+
+export type RoomWindowProps = {
+  routeRoomCode?: string;
+  status: ConnectionStatus;
+  connectionError: string | null;
+  snapshot: RoomSnapshot | null;
+  wordChoices: string[] | null;
+  drawerWord: string | null;
+  roundSummary: RoundSummary | null;
+  gameOver: GameOver | null;
+  error: RoomWindowError | null;
+  onDismissError: () => void;
+  onStartGame: () => boolean;
+  onPickWord: (word: string) => boolean;
+  onPlayAgain: () => boolean;
+  onSendGuess: (text: string) => boolean;
+  onStroke: (stroke: Stroke) => boolean;
+  onUndo: () => boolean;
+  onClear: () => boolean;
+  onLeave: () => void;
+};
+
+function playerToneClass(index: number): string {
+  if (index < 0) {
+    return PLAYER_TONES[0];
+  }
+
+  return PLAYER_TONES[index % PLAYER_TONES.length] ?? PLAYER_TONES[0];
+}
+
+function initialFor(name: string): string {
+  return name.trim().slice(0, 1).toUpperCase() || "?";
+}
+
+function phaseLabel(phase: RoomSnapshot["phase"]): string {
+  switch (phase) {
+    case "lobby":
+      return "Lobby";
+    case "choosing":
+      return "Choosing";
+    case "drawing":
+      return "Drawing";
+    case "round_summary":
+      return "Round summary";
+    case "game_over":
+      return "Game over";
+  }
+}
+
+function formatTime(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
+
+type ChatEntry = {
+  id: string;
+  author: string;
+  initial: string;
+  tone: string;
+  text: string;
+  kind: "chat" | "correct" | "close";
+};
+
+function toChatEntry(
+  result: GuessResult,
+  players: Player[],
+  you: string | null,
+): ChatEntry {
+  const playerIndex = players.findIndex(
+    (player) => player.id === result.playerId,
+  );
+  const author = result.playerId === you ? "You" : result.playerName;
+  const initial = initialFor(result.playerName);
+  const tone = playerToneClass(playerIndex);
+
+  if (result.outcome === "wrong") {
+    return {
+      id: result.id,
+      author,
+      initial,
+      tone,
+      text: result.guess,
+      kind: "chat",
+    };
+  }
+
+  if (result.outcome === "correct") {
+    return {
+      id: result.id,
+      author,
+      initial,
+      tone,
+      text: `guessed the word! +${result.pointsAwarded}`,
+      kind: "correct",
+    };
+  }
+
+  return {
+    id: result.id,
+    author: "Hint",
+    initial: "!",
+    tone: "bg-highlight text-ink",
+    text: result.message,
+    kind: "close",
+  };
 }
 
 function PenIcon() {
@@ -211,310 +289,131 @@ function SendIcon() {
   );
 }
 
-export function RoomWindow({ roomCode }: { roomCode: string }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+export function RoomWindow({
+  routeRoomCode,
+  status,
+  connectionError,
+  snapshot,
+  wordChoices,
+  drawerWord,
+  roundSummary,
+  gameOver,
+  error,
+  onDismissError,
+  onStartGame,
+  onPickWord,
+  onPlayAgain,
+  onSendGuess,
+  onStroke,
+  onUndo,
+  onClear,
+  onLeave,
+}: RoomWindowProps) {
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState<string>(COLORS[0].value);
   const [size, setSize] = useState<number>(SIZES[1].value);
-  const [canUndo, setCanUndo] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_CHAT);
   const [draft, setDraft] = useState("");
-  const nextMessageId = useRef(INITIAL_CHAT.length + 1);
+  const [now, setNow] = useState<number | null>(null);
   const chatListRef = useRef<HTMLUListElement>(null);
+
+  const room = snapshot;
+  const you = room?.you ?? null;
+  const players = room?.players ?? [];
+  const messages = (room?.chat ?? []).map((result) =>
+    toChatEntry(result, players, you),
+  );
+  const strokes = room?.strokes ?? [];
+  const roomCode = room?.roomCode ?? routeRoomCode ?? "····";
+  const phase = room?.phase ?? "lobby";
+  const isDrawer =
+    room !== null && room.drawerId !== null && room.drawerId === room.you;
+  const isHost = room !== null && room.hostId === room.you;
+  const connected = status === "connected";
+  const canDraw = connected && room !== null && phase === "drawing" && isDrawer;
+  const hasStrokes = strokes.length > 0;
+  const canUndo = canDraw && hasStrokes;
+  const phaseEndsAt = room?.phaseEndsAt ?? null;
+  const connectedCount = players.filter((player) => player.isConnected).length;
+  const secondsLeft =
+    phaseEndsAt !== null && now !== null
+      ? Math.max(0, Math.ceil((phaseEndsAt - now) / 1000))
+      : null;
+  const choices = wordChoices ?? room?.wordChoices ?? null;
+  const activeDrawerWord = drawerWord ?? room?.drawerWord ?? null;
+  const drawerName = players.find((player) => player.id === room?.drawerId)?.name;
+  const winnerName = gameOver?.winnerId
+    ? players.find((player) => player.id === gameOver.winnerId)?.name ??
+      gameOver.finalScores.find((score) => score.playerId === gameOver.winnerId)
+        ?.name
+    : null;
+  const showOverlay =
+    !connected || room === null || phase !== "drawing";
+  const chatDisabled = !connected || room === null;
 
   useEffect(() => {
     const list = chatListRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [messages]);
-
-  const sendMessage = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const text = draft.trim();
-    if (!text) return;
-    setMessages((current) => [...current, { id: nextMessageId.current, ...YOU, text }]);
-    nextMessageId.current += 1;
-    setDraft("");
-  };
-
-  const settingsRef = useRef({ tool, color, size });
-  useEffect(() => {
-    settingsRef.current = { tool, color, size };
-  }, [tool, color, size]);
-
-  const engineRef = useRef<{ undo: () => void; clear: () => void } | null>(null);
+  }, [messages.length]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (phaseEndsAt === null) {
+      return;
+    }
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const strokes: Stroke[] = [];
-    let active: Stroke | null = null;
-    let activePointer: number | null = null;
-    let view = { w: 1, h: 1, dpr: 1 };
-
-    const toX = (point: Point) => point.x * view.w;
-    const toY = (point: Point) => point.y * view.h;
-
-    const strokeWidth = (stroke: Stroke) =>
-      stroke.tool === "eraser" ? stroke.size * ERASER_SCALE : stroke.size;
-
-    const applyStrokeStyle = (stroke: Stroke) => {
-      ctx.globalCompositeOperation =
-        stroke.tool === "eraser" ? "destination-out" : "source-over";
-      ctx.strokeStyle = stroke.color;
-      ctx.fillStyle = stroke.color;
-      ctx.lineWidth = strokeWidth(stroke);
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-    };
-
-    const drawDot = (stroke: Stroke, point: Point) => {
-      applyStrokeStyle(stroke);
-      ctx.beginPath();
-      ctx.arc(toX(point), toY(point), strokeWidth(stroke) / 2, 0, Math.PI * 2);
-      ctx.fill();
-    };
-
-    const drawStroke = (stroke: Stroke) => {
-      const { points } = stroke;
-      if (points.length === 0) return;
-
-      if (points.length === 1) {
-        drawDot(stroke, points[0]);
-        return;
-      }
-
-      applyStrokeStyle(stroke);
-      ctx.beginPath();
-      ctx.moveTo(toX(points[0]), toY(points[0]));
-
-      for (let i = 1; i < points.length - 1; i += 1) {
-        const mid = midpoint(points[i], points[i + 1]);
-        ctx.quadraticCurveTo(toX(points[i]), toY(points[i]), toX(mid), toY(mid));
-      }
-
-      const last = points[points.length - 1];
-      ctx.lineTo(toX(last), toY(last));
-      ctx.stroke();
-    };
-
-    const redraw = () => {
-      ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-      ctx.globalCompositeOperation = "source-over";
-      ctx.clearRect(0, 0, view.w, view.h);
-      for (const stroke of strokes) {
-        drawStroke(stroke);
-      }
-      ctx.globalCompositeOperation = "source-over";
-    };
-
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 3);
-      view = {
-        w: Math.max(1, rect.width),
-        h: Math.max(1, rect.height),
-        dpr,
-      };
-      canvas.width = Math.max(1, Math.round(view.w * dpr));
-      canvas.height = Math.max(1, Math.round(view.h * dpr));
-      redraw();
-    };
-
-    const pointFromEvent = (event: PointerEvent): Point => {
-      const rect = canvas.getBoundingClientRect();
-      return {
-        x: (event.clientX - rect.left) / Math.max(1, rect.width),
-        y: (event.clientY - rect.top) / Math.max(1, rect.height),
-      };
-    };
-
-    const releaseActive = () => {
-      const pointerId = activePointer;
-      active = null;
-      activePointer = null;
-      if (pointerId !== null) {
-        try {
-          if (canvas.hasPointerCapture(pointerId)) {
-            canvas.releasePointerCapture(pointerId);
-          }
-        } catch {
-          // Ignore pointers that were already released.
-        }
+    let cancelled = false;
+    const tick = () => {
+      if (!cancelled) {
+        setNow(Date.now());
       }
     };
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!event.isPrimary || active) return;
-      if (event.pointerType === "mouse" && event.button !== 0) return;
-
-      event.preventDefault();
-
-      const { tool: nextTool, color: nextColor, size: nextSize } = settingsRef.current;
-      const point = pointFromEvent(event);
-      const stroke: Stroke = {
-        points: [point],
-        mid: null,
-        tool: nextTool,
-        color: nextColor,
-        size: nextSize,
-      };
-
-      strokes.push(stroke);
-      active = stroke;
-      activePointer = event.pointerId;
-
-      try {
-        canvas.setPointerCapture(event.pointerId);
-      } catch {
-        // Synthetic or already-released pointers cannot be captured.
-      }
-
-      setCanUndo(true);
-      drawDot(stroke, point);
-    };
-
-    const handlePointerMove = (event: PointerEvent) => {
-      if (!active || event.pointerId !== activePointer) return;
-
-      event.preventDefault();
-
-      const coalesced =
-        typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
-      const samples = coalesced.length > 0 ? coalesced : [event];
-
-      applyStrokeStyle(active);
-
-      for (const sample of samples) {
-        const points = active.points;
-        const prev = points[points.length - 1];
-        const next = pointFromEvent(sample);
-        const dx = (next.x - prev.x) * view.w;
-        const dy = (next.y - prev.y) * view.h;
-
-        if (dx * dx + dy * dy < 0.25) continue;
-
-        points.push(next);
-        const count = points.length;
-
-        if (count === 2) {
-          const mid = midpoint(points[0], points[1]);
-          ctx.beginPath();
-          ctx.moveTo(toX(points[0]), toY(points[0]));
-          ctx.lineTo(toX(mid), toY(mid));
-          ctx.stroke();
-          active.mid = mid;
-        } else {
-          const control = points[count - 2];
-          const mid = midpoint(control, points[count - 1]);
-          const from = active.mid ?? points[count - 3];
-          ctx.beginPath();
-          ctx.moveTo(toX(from), toY(from));
-          ctx.quadraticCurveTo(toX(control), toY(control), toX(mid), toY(mid));
-          ctx.stroke();
-          active.mid = mid;
-        }
-      }
-    };
-
-    const finishStroke = (event: PointerEvent) => {
-      if (!active || event.pointerId !== activePointer) return;
-
-      const stroke = active;
-      const points = stroke.points;
-
-      if (points.length >= 2) {
-        const last = points[points.length - 1];
-        const from = stroke.mid ?? midpoint(points[points.length - 2], last);
-        applyStrokeStyle(stroke);
-        ctx.beginPath();
-        ctx.moveTo(toX(from), toY(from));
-        ctx.quadraticCurveTo(toX(last), toY(last), toX(last), toY(last));
-        ctx.stroke();
-      }
-
-      try {
-        if (canvas.hasPointerCapture(event.pointerId)) {
-          canvas.releasePointerCapture(event.pointerId);
-        }
-      } catch {
-        // Ignore pointers that were already released.
-      }
-
-      active = null;
-      activePointer = null;
-    };
-
-    const undo = () => {
-      if (strokes.length === 0) return;
-      releaseActive();
-      strokes.pop();
-      redraw();
-      setCanUndo(strokes.length > 0);
-    };
-
-    const clear = () => {
-      releaseActive();
-      strokes.length = 0;
-      redraw();
-      setCanUndo(false);
-    };
-
-    engineRef.current = { undo, clear };
-
-    canvas.addEventListener("pointerdown", handlePointerDown);
-    canvas.addEventListener("pointermove", handlePointerMove);
-    canvas.addEventListener("pointerup", finishStroke);
-    canvas.addEventListener("pointercancel", finishStroke);
-    canvas.addEventListener("lostpointercapture", finishStroke);
-
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    resize();
+    const start = window.setTimeout(tick, 0);
+    const id = window.setInterval(tick, 500);
 
     return () => {
-      engineRef.current = null;
-      observer.disconnect();
-      canvas.removeEventListener("pointerdown", handlePointerDown);
-      canvas.removeEventListener("pointermove", handlePointerMove);
-      canvas.removeEventListener("pointerup", finishStroke);
-      canvas.removeEventListener("pointercancel", finishStroke);
-      canvas.removeEventListener("lostpointercapture", finishStroke);
+      cancelled = true;
+      window.clearTimeout(start);
+      window.clearInterval(id);
     };
-  }, []);
+  }, [phaseEndsAt]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (!canDraw) return;
+
       if (
         (event.metaKey || event.ctrlKey) &&
         !event.shiftKey &&
         event.key.toLowerCase() === "z"
       ) {
         event.preventDefault();
-        engineRef.current?.undo();
+        onUndo();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [canDraw, onUndo]);
 
-  const undo = () => engineRef.current?.undo();
-  const clear = () => engineRef.current?.clear();
+  const sendMessage = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || chatDisabled) return;
+
+    if (onSendGuess(text)) {
+      setDraft("");
+    }
+  };
 
   return (
     <main className="relative min-h-dvh overflow-x-clip">
       <div aria-hidden="true" className="paper-grid pointer-events-none fixed inset-0 -z-10" />
 
       <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 py-5 sm:px-8 sm:py-7 lg:px-10">
-        <SiteHeader compact />
+        <SiteHeader compact onLogoClick={onLeave} />
 
         <section
           aria-label={`Room ${roomCode} drawing window`}
-          className="mx-auto my-5 flex h-[calc(100dvh-88px)] min-h-[480px] w-full max-w-5xl flex-none flex-col rounded-[28px] border-2 border-ink bg-card p-2 shadow-[8px_8px_0_0_var(--ink)] sm:my-6 sm:h-auto sm:flex-1 sm:p-4 lg:my-7"
+          className="mx-auto my-5 flex w-full max-w-5xl flex-none flex-col rounded-[28px] border-2 border-ink bg-card p-2 shadow-[8px_8px_0_0_var(--ink)] sm:my-6 sm:min-h-0 sm:flex-1 sm:p-4 lg:my-7"
         >
           <div className="flex items-center justify-between gap-3 px-1 pb-2 sm:pb-3">
             <div className="flex items-center gap-1.5" aria-hidden="true">
@@ -529,7 +428,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
               <button
                 type="button"
                 aria-label="Undo"
-                onClick={undo}
+                onClick={() => onUndo()}
                 disabled={!canUndo}
                 title="Undo (Ctrl/⌘ Z)"
                 className="grid size-7 cursor-pointer place-items-center rounded-lg border-2 border-ink bg-card text-ink transition-colors duration-150 hover:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-card"
@@ -539,7 +438,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
               <button
                 type="button"
                 aria-label="Clear"
-                onClick={clear}
+                onClick={() => onClear()}
                 disabled={!canUndo}
                 title="Clear canvas"
                 className="grid size-7 cursor-pointer place-items-center rounded-lg border-2 border-ink bg-card text-ink transition-colors duration-150 enabled:hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-card"
@@ -550,12 +449,34 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
             <span className="hidden w-[54px] sm:block" aria-hidden="true" />
           </div>
 
+          {error ? (
+            <div
+              role="alert"
+              className="mb-2 flex items-start justify-between gap-2 rounded-xl border-2 border-ink bg-accent px-3 py-2 font-display text-xs font-bold text-ink sm:mb-3"
+            >
+              <span className="min-w-0 break-words">
+                <span className="mr-1.5 rounded bg-card px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider">
+                  {error.code}
+                </span>
+                {error.message}
+              </span>
+              <button
+                type="button"
+                onClick={onDismissError}
+                className="shrink-0 cursor-pointer rounded-md border-2 border-ink bg-card px-2 py-0.5 text-[10px] transition-colors hover:bg-paper-deep"
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : null}
+
           <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-1 pb-2 sm:justify-start sm:gap-x-2.5 sm:gap-y-2.5 sm:pb-3 lg:gap-x-4">
             <div className="flex items-center gap-1 sm:gap-2" role="group" aria-label="Drawing tool">
               <button
                 type="button"
                 aria-pressed={tool === "pen"}
                 onClick={() => setTool("pen")}
+                disabled={!canDraw}
                 className={`${TOOL_BUTTON} ${tool === "pen" ? TOOL_ACTIVE : TOOL_IDLE}`}
               >
                 <PenIcon />
@@ -565,6 +486,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
                 type="button"
                 aria-pressed={tool === "eraser"}
                 onClick={() => setTool("eraser")}
+                disabled={!canDraw}
                 className={`${TOOL_BUTTON} ${tool === "eraser" ? TOOL_ACTIVE : TOOL_IDLE}`}
               >
                 <EraserIcon />
@@ -582,11 +504,12 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
                     aria-label={`${option.name} colour`}
                     aria-pressed={selected}
                     title={option.name}
+                    disabled={!canDraw}
                     onClick={() => {
                       setColor(option.value);
                       setTool("pen");
                     }}
-                    className="grid size-6 cursor-pointer place-items-center rounded-full transition-colors duration-150 hover:bg-paper-deep sm:size-9"
+                    className="grid size-6 cursor-pointer place-items-center rounded-full transition-colors duration-150 hover:bg-paper-deep disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent sm:size-9"
                   >
                     <span
                       className={`grid size-4 place-items-center rounded-full border-2 border-ink sm:size-7 ${
@@ -611,8 +534,9 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
                     aria-label={`${option.name} stroke`}
                     aria-pressed={selected}
                     title={option.name}
+                    disabled={!canDraw}
                     onClick={() => setSize(option.value)}
-                    className={`grid size-6 cursor-pointer place-items-center rounded-xl border-2 border-ink transition-colors duration-150 sm:size-10 ${
+                    className={`grid size-6 cursor-pointer place-items-center rounded-xl border-2 border-ink transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 sm:size-10 ${
                       selected ? TOOL_ACTIVE : TOOL_IDLE
                     }`}
                   >
@@ -629,7 +553,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
             <div className="ml-auto hidden items-center gap-2 sm:flex">
               <button
                 type="button"
-                onClick={undo}
+                onClick={() => onUndo()}
                 disabled={!canUndo}
                 title="Undo (Ctrl/⌘ Z)"
                 className={ACTION_BUTTON}
@@ -639,7 +563,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
               </button>
               <button
                 type="button"
-                onClick={clear}
+                onClick={() => onClear()}
                 disabled={!canUndo}
                 className={`${ACTION_BUTTON} enabled:hover:bg-accent enabled:hover:text-ink`}
               >
@@ -650,7 +574,7 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
           </div>
 
           {/* Body: users on the left, canvas in the middle, chat on the right. */}
-          <div className="flex min-h-0 flex-1 flex-col gap-2 lg:flex-row lg:gap-4">
+          <div className="flex flex-col gap-2 sm:min-h-0 sm:flex-1 lg:flex-row lg:gap-4">
             <aside
               aria-label="Users and points"
               className="flex shrink-0 flex-row flex-wrap items-center gap-1.5 lg:w-44 lg:flex-col lg:items-stretch lg:gap-2 lg:content-start"
@@ -660,41 +584,270 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
                 Doodlers
               </p>
               <ul className="flex flex-row flex-wrap gap-1.5 lg:flex-col lg:gap-2 lg:content-start">
-                {USERS.map((user) => (
+                {players.map((player, index) => (
                   <li
-                    key={user.name}
-                    className="flex items-center justify-between gap-1.5 rounded-full border-2 border-ink bg-paper py-0.5 pl-0.5 pr-1.5 sm:gap-2 sm:py-1 sm:pl-1 sm:pr-2.5"
+                    key={player.id}
+                    className={`flex items-center justify-between gap-1.5 rounded-full border-2 border-ink bg-paper py-0.5 pl-0.5 pr-1.5 sm:gap-2 sm:py-1 sm:pl-1 sm:pr-2.5 ${
+                      player.isConnected ? "" : "opacity-50"
+                    }`}
                   >
                     <span className="flex min-w-0 items-center gap-1 sm:gap-1.5">
                       <span
-                        className={`grid size-5 shrink-0 place-items-center rounded-full border-2 border-ink font-display text-[10px] font-extrabold sm:size-7 sm:text-xs ${user.tone}`}
+                        className={`grid size-5 shrink-0 place-items-center rounded-full border-2 border-ink font-display text-[10px] font-extrabold sm:size-7 sm:text-xs ${playerToneClass(index)}`}
                       >
-                        {user.initial}
+                        {initialFor(player.name)}
                       </span>
                       <span className="truncate font-display text-[11px] font-bold sm:text-xs">
-                        {user.name}
+                        {player.name}
+                        {player.id === you ? " (you)" : ""}
                       </span>
+                      {player.id === room?.drawerId ? (
+                        <span
+                          title="Drawing"
+                          aria-label="Drawing"
+                          className="shrink-0 text-[10px] text-primary"
+                        >
+                          ✎
+                        </span>
+                      ) : null}
                     </span>
                     <span className="shrink-0 font-display text-xs font-extrabold tabular-nums sm:text-sm">
-                      {user.points}
+                      {player.score}
                       <span className="ml-1 hidden font-mono text-[10px] font-medium uppercase tracking-wider text-ink-soft sm:inline">
                         pts
                       </span>
                     </span>
                   </li>
                 ))}
+                {players.length === 0 ? (
+                  <li className="font-display text-[11px] font-bold text-ink-soft">
+                    Waiting for players…
+                  </li>
+                ) : null}
               </ul>
             </aside>
 
-            <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border-2 border-ink bg-white">
-              <div aria-hidden="true" className="canvas-grid pointer-events-none absolute inset-0" />
-              <canvas
-                ref={canvasRef}
-                aria-label="Drawing canvas"
-                className={`absolute inset-0 block h-full w-full touch-none select-none ${
-                  tool === "eraser" ? "cursor-cell" : "cursor-crosshair"
-                }`}
-              />
+            <div className="flex flex-col gap-2 sm:min-h-0 sm:flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-ink bg-paper px-2.5 py-1.5 font-display text-[11px] font-bold text-ink sm:text-xs">
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:gap-2">
+                  <span className="rounded-full border-2 border-ink bg-highlight px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em]">
+                    {phaseLabel(phase)}
+                  </span>
+                  {phase === "drawing" ? (
+                    <span className="flex min-w-0 flex-1 items-center justify-center">
+                      <span className="min-w-0 break-words text-center font-display text-lg font-extrabold leading-tight tracking-wide text-ink sm:text-xl">
+                        {isDrawer
+                          ? (activeDrawerWord ?? "...")
+                          : (room?.wordHint ?? "...")}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="truncate">
+                      {phase === "choosing"
+                        ? isDrawer
+                          ? "Pick a word"
+                          : "Drawer is choosing"
+                        : phase === "round_summary"
+                          ? "Round complete"
+                          : phase === "game_over"
+                            ? "Final scores"
+                            : "Waiting in the lobby"}
+                    </span>
+                  )}
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {secondsLeft !== null && phase !== "lobby" && phase !== "game_over" ? (
+                    <span className="rounded-full border-2 border-ink bg-accent px-2 py-0.5 font-mono text-[10px] tabular-nums">
+                      {formatTime(secondsLeft)}
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={onLeave}
+                    className="cursor-pointer rounded-full border-2 border-ink bg-card px-2 py-0.5 font-display text-[10px] font-bold transition-colors hover:bg-paper-deep"
+                  >
+                    Leave
+                  </button>
+                </span>
+              </div>
+
+              <div className="relative aspect-square w-full overflow-hidden rounded-2xl border-2 border-ink bg-white sm:aspect-auto sm:min-h-0 sm:flex-1">
+                <div aria-hidden="true" className="canvas-grid pointer-events-none absolute inset-0" />
+                <DrawingCanvas
+                  strokes={strokes}
+                  canDraw={canDraw}
+                  tool={tool}
+                  color={color}
+                  size={size}
+                  onStroke={onStroke}
+                />
+
+                {showOverlay ? (
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 overflow-y-auto bg-paper/95 p-4 text-center">
+                    {status === "connecting" ||
+                    status === "idle" ||
+                    status === "reconnecting" ? (
+                      <p className="font-display text-sm font-bold text-ink-soft">
+                        {status === "reconnecting"
+                          ? "Reconnecting to the game server…"
+                          : "Connecting to the game server…"}
+                      </p>
+                    ) : status === "error" || status === "disconnected" ? (
+                      <>
+                        <p
+                          role="alert"
+                          className="max-w-sm font-display text-base font-extrabold text-ink"
+                        >
+                          {connectionError ?? "Connection lost."}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={onLeave}
+                          className={OVERLAY_BUTTON}
+                        >
+                          Back to home
+                        </button>
+                      </>
+                    ) : room === null ? (
+                      <p className="font-display text-sm font-bold text-ink-soft">
+                        Joining room…
+                      </p>
+                    ) : phase === "lobby" ? (
+                      <>
+                        <p className="font-display text-lg font-extrabold">
+                          Lobby
+                        </p>
+                        <p className="max-w-xs text-sm leading-relaxed text-ink-soft">
+                          {connectedCount < 2
+                            ? "Waiting for another doodler to join…"
+                            : room.isPrivate
+                              ? "Everyone's here. The host can start the game."
+                              : "Starting the game…"}
+                        </p>
+                        {isHost ? (
+                          <button
+                            type="button"
+                            onClick={() => onStartGame()}
+                            disabled={connectedCount < 2}
+                            className={OVERLAY_BUTTON}
+                          >
+                            {connectedCount < 2
+                              ? "Need one more player"
+                              : "Start game"}
+                          </button>
+                        ) : (
+                          <p className="font-display text-xs font-bold text-ink-soft">
+                            Waiting for the host to start.
+                          </p>
+                        )}
+                      </>
+                    ) : phase === "choosing" ? (
+                      isDrawer ? (
+                        choices && choices.length > 0 ? (
+                          <>
+                            <p className="font-display text-lg font-extrabold">
+                              Pick a word to draw
+                            </p>
+                            <div className="grid w-full max-w-md gap-2 sm:grid-cols-3">
+                              {choices.map((word) => (
+                                <button
+                                  key={word}
+                                  type="button"
+                                  onClick={() => onPickWord(word)}
+                                  className="cursor-pointer rounded-xl border-2 border-ink bg-card px-3 py-2.5 font-display text-sm font-bold shadow-[2px_2px_0_0_var(--ink)] transition-colors duration-150 hover:bg-highlight"
+                                >
+                                  {word}
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        ) : (
+                          <p className="font-display text-sm font-bold text-ink-soft">
+                            Waiting for word choices…
+                          </p>
+                        )
+                      ) : (
+                        <p className="font-display text-sm font-bold text-ink-soft">
+                          {drawerName ?? "The drawer"} is choosing a word…
+                        </p>
+                      )
+                    ) : phase === "round_summary" ? (
+                      roundSummary ? (
+                        <>
+                          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-ink-soft">
+                            Round {roundSummary.round} ·{" "}
+                            {roundSummary.reason === "all_guessed"
+                              ? "all guessed"
+                              : "time up"}
+                          </p>
+                          <p className="font-display text-xl font-extrabold">
+                            The word was{" "}
+                            <span className="text-primary">{roundSummary.word}</span>
+                          </p>
+                          <ul className="w-full max-w-sm space-y-1 text-left">
+                            {roundSummary.results.map((result) => (
+                              <li
+                                key={result.playerId}
+                                className="flex items-center justify-between gap-3 rounded-lg border-2 border-ink bg-card px-3 py-1.5 font-display text-xs font-bold"
+                              >
+                                <span className="truncate">{result.name}</span>
+                                <span className="shrink-0 tabular-nums">
+                                  +{result.pointsGained} · {result.totalScore} pts
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      ) : (
+                        <p className="font-display text-sm font-bold text-ink-soft">
+                          Round complete!
+                        </p>
+                      )
+                    ) : (
+                      <>
+                        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-ink-soft">
+                          Game over
+                        </p>
+                        {winnerName ? (
+                          <p className="font-display text-xl font-extrabold">
+                            {winnerName} wins!
+                          </p>
+                        ) : null}
+                        {gameOver ? (
+                          <ol className="w-full max-w-sm space-y-1 text-left">
+                            {gameOver.finalScores.map((score) => (
+                              <li
+                                key={score.playerId}
+                                className="flex items-center justify-between gap-3 rounded-lg border-2 border-ink bg-card px-3 py-1.5 font-display text-xs font-bold"
+                              >
+                                <span className="truncate">
+                                  #{score.rank} {score.name}
+                                </span>
+                                <span className="shrink-0 tabular-nums">
+                                  {score.score} pts
+                                </span>
+                              </li>
+                            ))}
+                          </ol>
+                        ) : null}
+                        {isHost ? (
+                          <button
+                            type="button"
+                            onClick={() => onPlayAgain()}
+                            className={OVERLAY_BUTTON}
+                          >
+                            Play again
+                          </button>
+                        ) : (
+                          <p className="font-display text-xs font-bold text-ink-soft">
+                            Waiting for the host to start a rematch.
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                ) : null}
+              </div>
             </div>
 
             <section
@@ -721,10 +874,25 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
                     </span>
                     <p className="min-w-0 break-words text-xs leading-snug text-ink">
                       <span className="font-display font-bold">{message.author}</span>{" "}
-                      <span>{message.text}</span>
+                      <span
+                        className={
+                          message.kind === "close"
+                            ? "font-semibold text-primary"
+                            : message.kind === "correct"
+                              ? "font-semibold text-ink"
+                              : ""
+                        }
+                      >
+                        {message.text}
+                      </span>
                     </p>
                   </li>
                 ))}
+                {messages.length === 0 ? (
+                  <li className="font-display text-[11px] font-bold text-ink-soft">
+                    No guesses yet.
+                  </li>
+                ) : null}
               </ul>
               <form onSubmit={sendMessage} className="flex shrink-0 items-center gap-1.5">
                 <label htmlFor="chat-message" className="sr-only">
@@ -736,16 +904,17 @@ export function RoomWindow({ roomCode }: { roomCode: string }) {
                   type="text"
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
-                  placeholder="Say something..."
+                  disabled={chatDisabled}
+                  placeholder={chatDisabled ? "Waiting for connection…" : "Say something..."}
                   autoComplete="off"
-                  maxLength={200}
+                  maxLength={MAX_CHAT_MESSAGE_LENGTH}
                   enterKeyHint="send"
-                  className="h-9 min-w-0 flex-1 rounded-xl border-2 border-ink bg-white px-2.5 text-base text-ink placeholder:text-ink-soft focus:border-primary lg:text-xs"
+                  className="h-9 min-w-0 flex-1 rounded-xl border-2 border-ink bg-white px-2.5 text-base text-ink placeholder:text-ink-soft focus:border-primary disabled:cursor-not-allowed disabled:opacity-50 lg:text-xs"
                 />
                 <button
                   type="submit"
                   aria-label="Send message"
-                  disabled={!draft.trim()}
+                  disabled={chatDisabled || !draft.trim()}
                   className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl border-2 border-ink bg-highlight text-ink shadow-[2px_2px_0_0_var(--ink)] transition-colors duration-150 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
                 >
                   <SendIcon />

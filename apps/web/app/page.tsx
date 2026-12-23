@@ -1,4 +1,5 @@
-import { EnterRoomForm } from "./_components/enter-room-form";
+import { Suspense } from "react";
+import { EnterRoomFlow } from "./_components/enter-room-flow";
 import { GameBoard } from "./_components/game-board";
 import { SiteFooter } from "./_components/site-footer";
 import { SiteHeader } from "./_components/site-header";
@@ -25,7 +26,7 @@ export default function Home() {
               className="rise mt-4 font-display text-[clamp(2.35rem,6.2vw,3.65rem)] font-extrabold leading-[0.98] tracking-[-0.035em] text-ink"
               style={{ animationDelay: "100ms" }}
             >
-              The word is cat.
+              The word is horse.
               <br />
               The drawing is a{" "}
               <span className="relative inline-block whitespace-nowrap">
@@ -33,7 +34,7 @@ export default function Home() {
                   aria-hidden="true"
                   className="swipe-highlight absolute inset-x-[-3%] bottom-[7%] top-[24%] rounded-sm bg-highlight"
                 />
-                <span className="relative">potato.</span>
+                <span className="relative">masterpiece.</span>
               </span>
             </h1>
 
@@ -42,11 +43,20 @@ export default function Home() {
               style={{ animationDelay: "180ms" }}
             >
               A real-time drawing game for people with big ideas and questionable pen control.
-              Type a name and jump in. Your friends will do the rest.
+              Draw a horse, add a donkey on top, and let your friends guess what on earth you meant.
             </p>
 
             <div className="rise mt-6 max-w-sm" style={{ animationDelay: "260ms" }}>
-              <EnterRoomForm />
+              <Suspense
+                fallback={
+                  <div
+                    aria-hidden="true"
+                    className="h-[356px] rounded-2xl border-2 border-ink bg-card shadow-[5px_5px_0_0_var(--ink)] sm:h-[372px]"
+                  />
+                }
+              >
+                <EnterRoomFlow />
+              </Suspense>
             </div>
           </div>
 

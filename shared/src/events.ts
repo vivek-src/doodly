@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_CHAT_MESSAGE_LENGTH } from "./gameLogic.js";
 
 /** Number of words offered to the drawer each round. */
 export const WORD_CHOICE_COUNT = 3;
@@ -55,8 +56,8 @@ export const strokeEntrySchema = z.object({
 /**
  * Live chat entry from a guess.
  *
- * Correct guesses intentionally omit the guess text so the secret word is
- * never exposed to guessers before the round summary.
+ * Correct and close entries intentionally omit the guess text so the secret
+ * word is never exposed to guessers before the round summary.
  */
 export const guessResultSchema = z.discriminatedUnion("outcome", [
   z.object({
@@ -64,7 +65,7 @@ export const guessResultSchema = z.discriminatedUnion("outcome", [
     outcome: z.literal("wrong"),
     playerId: playerIdSchema,
     playerName: playerNameSchema,
-    guess: z.string().min(1).max(200),
+    guess: z.string().min(1).max(MAX_CHAT_MESSAGE_LENGTH),
     pointsAwarded: z.literal(0),
     createdAt: z.number().int().nonnegative(),
   }),
@@ -74,6 +75,16 @@ export const guessResultSchema = z.discriminatedUnion("outcome", [
     playerId: playerIdSchema,
     playerName: playerNameSchema,
     pointsAwarded: z.number().int().positive(),
+    createdAt: z.number().int().nonnegative(),
+  }),
+  z.object({
+    id: z.string().min(1),
+    outcome: z.literal("close"),
+    playerId: playerIdSchema,
+    playerName: playerNameSchema,
+    /** Private hint text, e.g. "Vivek is close!". Never includes the guess. */
+    message: z.string().min(1).max(200),
+    pointsAwarded: z.literal(0),
     createdAt: z.number().int().nonnegative(),
   }),
 ]);
@@ -186,6 +197,10 @@ export const wordPickActionSchema = z.object({
   word: z.string().min(1).max(40),
 });
 
+export const gamePlayAgainActionSchema = z.object({
+  type: z.literal("game:play_again"),
+});
+
 export const canvasStrokeActionSchema = z.object({
   type: z.literal("canvas:stroke"),
   stroke: strokeSchema,
@@ -201,7 +216,7 @@ export const canvasClearActionSchema = z.object({
 
 export const chatGuessActionSchema = z.object({
   type: z.literal("chat:guess"),
-  text: z.string().trim().min(1).max(200),
+  text: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_LENGTH),
 });
 
 export const clientActionSchema = z.discriminatedUnion("type", [
@@ -211,6 +226,7 @@ export const clientActionSchema = z.discriminatedUnion("type", [
   roomLeaveActionSchema,
   gameStartActionSchema,
   wordPickActionSchema,
+  gamePlayAgainActionSchema,
   canvasStrokeActionSchema,
   canvasUndoActionSchema,
   canvasClearActionSchema,

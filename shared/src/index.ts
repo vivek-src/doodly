@@ -3,7 +3,27 @@ export {
   WORD_BANK,
   WORD_CATEGORIES,
   type WordCategory,
-} from "./word-bank";
+} from "./word-bank.js";
+
+export {
+  DEFAULT_GUESS_DURATION_MS,
+  MAX_CHAT_MESSAGE_LENGTH,
+  MAX_GUESS_POINTS,
+  MIN_GUESS_POINTS,
+  calculateGuessPoints,
+  calculateTimeBasedGuessPoints,
+  containsSecretWord,
+  editDistance,
+  getCloseGuessMaxDistance,
+  isCloseGuess,
+  isCorrectGuess,
+  isExactGuess,
+  levenshteinDistance,
+  normalizeGuess,
+  normalizeGuessText,
+  type GuessPointsInput,
+} from "./gameLogic.js";
+
 export {
   ERROR_CODES,
   WORD_CHOICE_COUNT,
@@ -21,6 +41,7 @@ export {
   gameOverEventSchema,
   gameOverSchema,
   gamePhaseSchema,
+  gamePlayAgainActionSchema,
   gameStartActionSchema,
   guessResultSchema,
   phaseChangedEventSchema,
@@ -66,4 +87,4 @@ export {
   type Stroke,
   type StrokeEntry,
   type Tool,
-} from "./events";
+} from "./events.js";

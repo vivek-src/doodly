@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import type { SVGProps } from "react";
+import type { MouseEvent, SVGProps } from "react";
 
 export function LogoMark(props: SVGProps<SVGSVGElement>) {
   return (
@@ -40,11 +42,27 @@ export function LogoMark(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-export function Logo({ compact = false }: { compact?: boolean }) {
+export function Logo({
+  compact = false,
+  onLogoClick,
+}: {
+  compact?: boolean;
+  onLogoClick?: () => void;
+}) {
+  const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!onLogoClick) {
+      return;
+    }
+
+    event.preventDefault();
+    onLogoClick();
+  };
+
   return (
     <Link
       href="/"
       aria-label="Doodly home"
+      onClick={handleClick}
       className={`group inline-flex items-center rounded-xl ${compact ? "gap-2 sm:gap-2.5" : "gap-2.5"}`}
     >
       <LogoMark

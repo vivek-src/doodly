@@ -1,12 +1,13 @@
 import type {
+  GameOver,
   PlayerId,
   RoomCode,
   RoundSummary,
   ServerEvent,
 } from "@doodly/shared";
 import { publishRoomEvent } from "@doodly/redis";
-import { getSocketByPlayer } from "../../ws/registry";
-import { sendEvent } from "../../ws/send";
+import { getSocketByPlayer } from "../../ws/registry.js";
+import { sendEvent } from "../../ws/send.js";
 
 type TargetedRoomEnvelope = {
   type: "targeted";
@@ -82,6 +83,26 @@ export async function publishRoundSummary(
   } catch (error) {
     console.error(
       `[game] Failed to publish round summary for room ${roomCode}`,
+      error,
+    );
+  }
+}
+
+export async function publishGameOver(
+  roomCode: RoomCode,
+  result: GameOver,
+): Promise<void> {
+  const event: Extract<ServerEvent, { type: "game:over" }> = {
+    type: "game:over",
+    result,
+  };
+  const envelope: BroadcastRoomEnvelope = { type: "broadcast", event };
+
+  try {
+    await publishRoomEvent(roomCode, envelope);
+  } catch (error) {
+    console.error(
+      `[game] Failed to publish game over for room ${roomCode}`,
       error,
     );
   }

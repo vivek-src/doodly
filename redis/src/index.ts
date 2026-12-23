@@ -4,7 +4,7 @@ export {
   getRedisPub,
   getRedisSub,
   retryStrategy,
-} from "./client";
+} from "./client.js";
 export {
   MAX_PLAYERS_PER_ROOM,
   MAX_STROKE_BUFFER,
@@ -15,6 +15,7 @@ export {
   ROOM_OPEN_INDEX_KEY,
   TIMER_LEASE_MS,
   normalizeRoomCode,
+  roomChatKey,
   roomEventsChannel,
   roomKeys,
   roomMetaKey,
@@ -24,10 +25,10 @@ export {
   roomStrokesKey,
   roomUsedWordsKey,
   type RoomKeys,
-} from "./keys";
-export { pingRedis } from "./health";
+} from "./keys.js";
+export { pingRedis } from "./health.js";
 export {
   publishRoomEvent,
   subscribeToRoom,
   type RoomEventHandler,
-} from "./pubsub";
+} from "./pubsub.js";

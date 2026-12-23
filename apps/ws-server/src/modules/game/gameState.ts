@@ -1,5 +1,6 @@
 import type {
   ErrorCode,
+  GameOver,
   GamePhase,
   PlayerId,
   RoomCode,
@@ -7,17 +8,23 @@ import type {
 } from "@doodly/shared";
 import {
   getRedis,
+  MAX_PLAYERS_PER_ROOM,
   normalizeRoomCode,
+  ROOM_EMPTY_TTL_SEC,
+  ROOM_OPEN_INDEX_KEY,
+  roomKeys,
   roomMetaKey,
   roomPlayersKey,
+  roomScoresKey,
   roomStrokesKey,
+  roomUsedWordsKey,
 } from "@doodly/redis";
 
 /** Minimum connected players required before a match can start. */
 export const MIN_PLAYERS_TO_START = 2;
 
-/** Public lobby countdown before auto-starting a match (~7s). */
-export const DEFAULT_LOBBY_COUNTDOWN_MS = 7_000;
+/** Public lobby countdown before auto-starting a match (~2s). */
+export const DEFAULT_LOBBY_COUNTDOWN_MS = 2_000;
 
 /** Deadline for the drawer to choose one of the offered words (~12s). */
 export const DEFAULT_CHOICE_DEADLINE_MS = 12_000;
@@ -33,6 +40,9 @@ export const DRAWING_HINT_REVEAL_RATIOS: readonly number[] = Object.freeze([
 
 /** Brief round summary screen duration (~5s). */
 export const DEFAULT_ROUND_SUMMARY_DURATION_MS = 5_000;
+
+/** Podium screen duration before an unclaimed room expires (~10s). */
+export const DEFAULT_GAME_OVER_DURATION_MS = 10_000;
 
 const GAME_PHASES: readonly GamePhase[] = [
   "lobby",
@@ -64,6 +74,8 @@ export type RoomPlayerSnapshot = {
   name: string;
   isConnected: boolean;
   hasGuessed: boolean;
+  /** Points already credited incrementally during the active round. */
+  roundScore?: number;
 };
 
 export type GameEngineErrorCode = Extract<
@@ -93,7 +105,10 @@ export type GameEngineAction =
   | "word_picked"
   | "auto_picked"
   | "hint_revealed"
-  | "round_ended";
+  | "round_ended"
+  | "game_over"
+  | "room_expired"
+  | "play_again_reset";
 
 export type GameEngineResult =
   | {
@@ -109,6 +124,7 @@ export type GameEngineResult =
       wordHint?: string | null;
       summary?: RoundSummary;
       drawerBonus?: number;
+      result?: GameOver;
     }
   | GameEngineFailure;
 
@@ -183,6 +199,27 @@ export type RoundSummaryTimerDueInput = {
   roomCode: string;
   now?: number;
   choiceDeadlineMs?: number;
+  gameOverDurationMs?: number;
+  ownerPodId?: string;
+};
+
+export type GameOverTimerDueInput = {
+  roomCode: string;
+  now?: number;
+  ownerPodId?: string;
+};
+
+export type PlayAgainInput = {
+  roomCode: string;
+  /** Player id sending game:play_again; must match the room host. */
+  senderId: PlayerId;
+  ownerPodId?: string;
+};
+
+export type PlayerLeftInput = {
+  roomCode: string;
+  now?: number;
+  gameOverDurationMs?: number;
   ownerPodId?: string;
 };
 
@@ -228,6 +265,20 @@ export function resolveRoundSummaryDurationMs(
   if (!Number.isFinite(resolved) || resolved <= 0) {
     throw new Error(
       "Round summary duration must be a positive number of milliseconds.",
+    );
+  }
+
+  return Math.trunc(resolved);
+}
+
+export function resolveGameOverDurationMs(
+  gameOverDurationMs?: number,
+): number {
+  const resolved = gameOverDurationMs ?? DEFAULT_GAME_OVER_DURATION_MS;
+
+  if (!Number.isFinite(resolved) || resolved <= 0) {
+    throw new Error(
+      "Game over duration must be a positive number of milliseconds.",
     );
   }
 
@@ -574,11 +625,19 @@ function parseRoomPlayers(values: readonly string[]): RoomPlayerSnapshot[] {
       name?: unknown;
       isConnected?: unknown;
       hasGuessed?: unknown;
+      roundScore?: unknown;
     };
 
     if (typeof player.id !== "string" || player.id.length === 0) {
       continue;
     }
+
+    const roundScore =
+      typeof player.roundScore === "number" &&
+      Number.isFinite(player.roundScore) &&
+      player.roundScore > 0
+        ? Math.trunc(player.roundScore)
+        : 0;
 
     players.push({
       id: player.id as PlayerId,
@@ -588,6 +647,7 @@ function parseRoomPlayers(values: readonly string[]): RoomPlayerSnapshot[] {
           : (player.id as string),
       isConnected: player.isConnected !== false,
       hasGuessed: player.hasGuessed === true,
+      ...(roundScore > 0 ? { roundScore } : {}),
     });
   }
 
@@ -599,6 +659,75 @@ export async function readRoomPlayers(
 ): Promise<RoomPlayerSnapshot[]> {
   const values = await getRedis().hvals(roomPlayersKey(roomCode));
   return parseRoomPlayers(values);
+}
+
+/** Read the live score zset as playerId -> points. */
+export async function readRoomScores(
+  roomCode: RoomCode,
+): Promise<Map<PlayerId, number>> {
+  const raw = await getRedis().zrevrange(
+    roomScoresKey(roomCode),
+    0,
+    -1,
+    "WITHSCORES",
+  );
+  const scores = new Map<PlayerId, number>();
+
+  for (let index = 0; index + 1 < raw.length; index += 2) {
+    const playerId = raw[index];
+    const score = Number(raw[index + 1]);
+
+    if (playerId && Number.isFinite(score)) {
+      scores.set(playerId as PlayerId, Math.max(0, Math.trunc(score)));
+    }
+  }
+
+  return scores;
+}
+
+export async function removeRoomFromOpenIndex(
+  roomCode: RoomCode,
+): Promise<void> {
+  await getRedis().zrem(ROOM_OPEN_INDEX_KEY, roomCode);
+}
+
+export async function restorePublicRoomInOpenIndex(
+  roomCode: RoomCode,
+  connectedCount: number,
+): Promise<void> {
+  if (connectedCount <= 0 || connectedCount >= MAX_PLAYERS_PER_ROOM) {
+    await removeRoomFromOpenIndex(roomCode);
+    return;
+  }
+
+  await getRedis().zadd(ROOM_OPEN_INDEX_KEY, connectedCount, roomCode);
+}
+
+/** Apply the short empty-room TTL to all per-room keys. */
+export async function expireFinishedRoom(
+  roomCode: RoomCode,
+  ttlSec = ROOM_EMPTY_TTL_SEC,
+): Promise<void> {
+  const redis = getRedis();
+  const keys = roomKeys(roomCode);
+  const roomKeyList = [
+    keys.meta,
+    keys.players,
+    keys.scores,
+    keys.strokes,
+    keys.usedWords,
+    keys.owner,
+  ];
+
+  await removeRoomFromOpenIndex(roomCode);
+  await Promise.all(roomKeyList.map((key) => redis.expire(key, ttlSec)));
+}
+
+/** Clear per-match state so a room can be reused for a rematch. */
+export async function clearMatchState(roomCode: RoomCode): Promise<void> {
+  const redis = getRedis();
+  await redis.del(roomScoresKey(roomCode), roomUsedWordsKey(roomCode));
+  await resetDrawingRound(roomCode);
 }
 
 export async function resetDrawingRound(roomCode: RoomCode): Promise<void> {
@@ -627,16 +756,21 @@ export async function resetDrawingRound(roomCode: RoomCode): Promise<void> {
       continue;
     }
 
-    const player = parsed as { hasGuessed?: unknown };
+    const player = parsed as { hasGuessed?: unknown; roundScore?: unknown };
+    const hasRoundScore = "roundScore" in player || Number(player.roundScore) > 0;
 
-    if (player.hasGuessed === false) {
+    if (player.hasGuessed !== true && !(Number(player.roundScore) > 0)) {
       continue;
     }
 
     await redis.hset(
       playersKey,
       playerId,
-      JSON.stringify({ ...player, hasGuessed: false }),
+      JSON.stringify({
+        ...player,
+        hasGuessed: false,
+        ...(hasRoundScore ? { roundScore: 0 } : {}),
+      }),
     );
   }
 

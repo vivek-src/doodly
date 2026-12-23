@@ -4,13 +4,31 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "types": "./src/index.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./events": "./src/events.ts",
-    "./word-bank": "./src/word-bank.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./events": {
+      "types": "./dist/events.d.ts",
+      "import": "./dist/events.js"
+    },
+    "./gameLogic": {
+      "types": "./dist/gameLogic.d.ts",
+      "import": "./dist/gameLogic.js"
+    },
+    "./word-bank": {
+      "types": "./dist/word-bank.d.ts",
+      "import": "./dist/word-bank.js"
+    }
   },
   "dependencies": {
     "zod": "^4.6.7"
+  },
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
   }
 }

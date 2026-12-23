@@ -1,19 +1,19 @@
-/* Doodly landing page. Mood: playful. Palette: mint-ice paper #ECF4EF, pine ink #102A23, teal #0D7A6F, tangerine #FF7A2F, butter highlighter #FFE066. Contrast: ink/paper 13.6, ink-soft/paper 5.2, white/teal 5.2, ink/tangerine 5.9, ink/butter 11.7. Type: Bricolage Grotesque (display), Caveat (hand notes), Geist (body). */
+/* Doodly landing page. Mood: refreshing summer fun (Coolors: #8ECAE6, #219EBC, #023047, #FFB703, #FB8500). Sky-tinted paper #EAF7FC, white card #FFFFFF, midnight navy ink #023047, deep ocean primary #15768F, tangerine accent #FB8500, mango highlight #FFB703. Contrast: ink/paper 12.7, ink-soft/paper 6.0, white/primary 5.2, ink/tangerine 5.6, ink/mango 7.9. Type: Bricolage Grotesque (display), Caveat (hand notes), Geist (body). */
 @import "tailwindcss";
 
 :root {
   color-scheme: light;
-  --paper: #ecf4ef;
-  --paper-deep: #dbeae2;
-  --ink: #102a23;
-  --ink-soft: #4f6b61;
-  --card: #fbfefc;
-  --primary: #0d7a6f;
-  --primary-deep: #0b5a53;
+  --paper: #eaf7fc;
+  --paper-deep: #d6eef7;
+  --ink: #023047;
+  --ink-soft: #3a6276;
+  --card: #ffffff;
+  --primary: #15768f;
+  --primary-deep: #105f75;
   --on-primary: #ffffff;
-  --accent: #ff7a2f;
-  --highlight: #ffe066;
-  --line: #cfe0d8;
+  --accent: #fb8500;
+  --highlight: #ffb703;
+  --line: #c5e5f0;
 }
 
 @theme inline {
@@ -56,14 +56,14 @@ body {
 }
 
 .paper-grid {
-  background-image: radial-gradient(circle at 1px 1px, rgba(16, 42, 35, 0.16) 1px, transparent 0);
+  background-image: radial-gradient(circle at 1px 1px, rgba(2, 48, 71, 0.16) 1px, transparent 0);
   background-size: 24px 24px;
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.55) 55%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.55) 55%, transparent 100%);
 }
 
 .canvas-grid {
-  background-image: radial-gradient(circle at 1px 1px, rgba(16, 42, 35, 0.14) 1px, transparent 0);
+  background-image: radial-gradient(circle at 1px 1px, rgba(2, 48, 71, 0.14) 1px, transparent 0);
   background-size: 18px 18px;
 }
 
@@ -74,9 +74,9 @@ body {
   width: 64px;
   height: 18px;
   transform: translateX(-50%) rotate(-3deg);
-  background-color: rgba(251, 254, 252, 0.72);
-  border-left: 1px dashed rgba(16, 42, 35, 0.18);
-  border-right: 1px dashed rgba(16, 42, 35, 0.18);
+  background-color: rgba(255, 255, 255, 0.72);
+  border-left: 1px dashed rgba(2, 48, 71, 0.18);
+  border-right: 1px dashed rgba(2, 48, 71, 0.18);
 }
 
 /* Primary button */
