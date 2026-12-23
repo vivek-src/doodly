@@ -1,6 +1,18 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Caveat, Geist, Geist_Mono } from "next/font/google";
 import { GameSocketProvider } from "./_components/game-socket-provider";
+import { JsonLd } from "./_components/json-ld";
+import {
+  homeOpenGraph,
+  homeTwitter,
+  siteJsonLd,
+} from "./_lib/schema";
+import {
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_TITLE,
+  SITE_URL,
+} from "./_lib/site";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -27,10 +39,35 @@ const caveat = Caveat({
   display: "swap",
 });
 
+const googleSiteVerification =
+  process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+
 export const metadata: Metadata = {
-  title: "Doodly | A drawing game for bad artists",
-  description:
-    "The word is horse. The drawing is a masterpiece. Pick a name, enter a room, and play a real-time drawing and guessing game with friends. Draw a horse, add a donkey on top, and let everyone guess.",
+  metadataBase: SITE_URL,
+  title: {
+    default: SITE_TITLE,
+    template: `%s | ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: [
+    "drawing game",
+    "guessing game",
+    "online pictionary",
+    "multiplayer drawing game",
+    "party game",
+    "free browser game",
+    "Doodly",
+  ],
+  authors: [{ name: "Vivek Sahu", url: "https://viveksahu.com" }],
+  creator: "Vivek Sahu",
+  publisher: "Vivek Sahu",
+  category: "games",
+  openGraph: homeOpenGraph,
+  twitter: homeTwitter,
+  verification: googleSiteVerification
+    ? { google: googleSiteVerification }
+    : undefined,
 };
 
 export const viewport: Viewport = {
@@ -44,6 +81,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} ${bricolage.variable} ${caveat.variable} h-full antialiased`}
     >
       <body className="min-h-full">
+        <JsonLd data={siteJsonLd} />
         <GameSocketProvider>{children}</GameSocketProvider>
       </body>
     </html>

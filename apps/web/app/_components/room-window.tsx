@@ -406,6 +406,7 @@ export function RoomWindow({
 
   return (
     <main className="relative min-h-dvh overflow-x-clip">
+      <h1 className="sr-only">Doodly room {roomCode}</h1>
       <div aria-hidden="true" className="paper-grid pointer-events-none fixed inset-0 -z-10" />
 
       <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 py-5 sm:px-8 sm:py-7 lg:px-10">

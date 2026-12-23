@@ -1,12 +1,44 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { EnterRoomFlow } from "./_components/enter-room-flow";
 import { GameBoard } from "./_components/game-board";
+import { JsonLd } from "./_components/json-ld";
 import { SiteFooter } from "./_components/site-footer";
 import { SiteHeader } from "./_components/site-header";
+import {
+  gameJsonLd,
+  homeOpenGraph,
+  homeTwitter,
+} from "./_lib/schema";
+import { SITE_DESCRIPTION, SITE_TITLE } from "./_lib/site";
+
+export const metadata: Metadata = {
+  title: {
+    absolute: SITE_TITLE,
+  },
+  description: SITE_DESCRIPTION,
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: homeOpenGraph,
+  twitter: homeTwitter,
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+};
 
 export default function Home() {
   return (
     <main className="relative min-h-dvh overflow-x-clip">
+      <JsonLd data={gameJsonLd} />
       <div aria-hidden="true" className="paper-grid pointer-events-none fixed inset-0 -z-10" />
 
       <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 py-5 sm:px-8 sm:py-7 lg:px-10">
