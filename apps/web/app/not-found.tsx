@@ -1,7 +1,41 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { JsonLd } from "./_components/json-ld";
 import { SiteFooter } from "./_components/site-footer";
 import { SiteHeader } from "./_components/site-header";
+import { SITE_DESCRIPTION, SITE_TITLE } from "./_lib/site";
+import { notFoundJsonLd } from "./_lib/schema";
+
+export const metadata: Metadata = {
+  title: "Page Not Found",
+  description: SITE_DESCRIPTION,
+  robots: "noindex, follow",
+  alternates: {
+    canonical: "/404",
+  },
+  openGraph: {
+    title: "Page Not Found | Doodly",
+    description: SITE_DESCRIPTION,
+    type: "website",
+    siteName: "Doodly",
+    url: "/404",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Doodly landing card: a marker sketch of a yellow horse with a tiny orange donkey on its back, a sticky note reading kya dekha? pyaar, and the headline The word is horse. The drawing is a masterpiece.",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Page Not Found | Doodly",
+    description: SITE_DESCRIPTION,
+    images: ["/og-image.png"],
+  },
+};
 
 function delay(ms: number): CSSProperties {
   return { "--d": `${ms}ms` } as CSSProperties;
@@ -29,6 +63,7 @@ function ArrowIcon() {
 export default function NotFound() {
   return (
     <main className="relative min-h-dvh overflow-x-clip">
+      <JsonLd data={notFoundJsonLd} />
       <div
         aria-hidden="true"
         className="paper-grid pointer-events-none fixed inset-0 -z-10"
