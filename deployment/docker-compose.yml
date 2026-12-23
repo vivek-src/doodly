@@ -4,8 +4,6 @@ services:
     container_name: doodly-redis
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--port", "6380"]
-    ports:
-      - "127.0.0.1:6380:6380"
     volumes:
       - redis-data:/data
     healthcheck:
