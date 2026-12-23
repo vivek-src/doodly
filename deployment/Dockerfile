@@ -37,6 +37,6 @@ COPY --from=builder /app/apps/ws-server/dist ./apps/ws-server/dist
 
 USER node
 
-EXPOSE 8787
+EXPOSE 3003
 
 CMD ["node", "apps/ws-server/dist/index.js"]

@@ -86,16 +86,16 @@ loadRootEnvFile();
 
 function parsePort(raw: string | undefined): number {
   if (!raw) {
-    return 8787;
+    return 3003;
   }
 
   const parsed = Number(raw);
 
   if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 65_535) {
     console.warn(
-      `[env] Invalid PORT "${raw}", falling back to 8787.`,
+      `[env] Invalid PORT "${raw}", falling back to 3003.`,
     );
-    return 8787;
+    return 3003;
   }
 
   return parsed;
