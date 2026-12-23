@@ -1,6 +1,9 @@
 services:
   redis:
-    image: redis:7-alpine
+    image: doodly-redis
+    build:
+      context: .
+      dockerfile: redis.Dockerfile
     container_name: doodly-redis
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--port", "6380"]
@@ -13,6 +16,7 @@ services:
       retries: 10
 
   ws-server:
+    image: doodly-ws-server
     container_name: doodly-ws-server
     build:
       context: ..
